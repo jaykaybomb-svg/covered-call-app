@@ -335,7 +335,8 @@
           <div v-for="m in recentSixMonthsStats" :key="m.ym" class="flex flex-col items-center justify-end h-full">
             <div class="text-[10px] font-bold text-[#4E5968] mb-1">{{ m.divAmount > 0 ? formatCompactNumber(m.divAmount) : '-' }}</div>
             <div class="w-full flex items-end justify-center gap-0.5 h-16">
-              <div class="w-3 bg-[#3182F6] rounded-t-md transition-all"
+              <div class="w-3 rounded-t-md transition-all"
+                :class="m.divAmount > 0 ? 'bg-[#3182F6]' : 'bg-gray-200'"
                 :style="{ height: m.divHeightPct + '%' }"
                 :title="'분배금: ' + formatKRW(m.divAmount)"></div>
               <div v-if="m.interestAmount > 0" class="w-2 bg-amber-400 rounded-t-md transition-all"
@@ -345,7 +346,8 @@
           </div>
         </div>
         <div class="grid grid-cols-6 gap-2 text-center mt-1.5">
-          <div v-for="m in recentSixMonthsStats" :key="m.ym + '_lbl'" class="text-[10px] font-semibold text-[#8B95A1]">
+          <div v-for="m in recentSixMonthsStats" :key="m.ym + '_lbl'" class="text-[10px] font-semibold"
+            :class="m.ym === todayDateStr.slice(0, 7) ? 'text-[#3182F6] font-extrabold' : 'text-[#8B95A1]'">
             {{ m.label }}
           </div>
         </div>
@@ -369,29 +371,61 @@
           <span class="text-xs font-extrabold text-[#3182F6]">총 {{ formatKRW(currentSummary.totalDividendsReceived) }}</span>
         </div>
 
-        <div class="w-full h-3 bg-gray-100 rounded-full overflow-hidden flex">
-          <div class="bg-[#3182F6] h-full" :style="{ width: divLifecyclePct.reinvest + '%' }" title="배당 재매수"></div>
-          <div class="bg-emerald-500 h-full" :style="{ width: divLifecyclePct.cash + '%' }" title="미사용 분배금 예수금"></div>
-          <div class="bg-amber-500 h-full" :style="{ width: divLifecyclePct.interest + '%' }" title="대출이자 납부"></div>
-          <div class="bg-gray-400 h-full" :style="{ width: divLifecyclePct.withdraw + '%' }" title="외부 인출"></div>
+        <div class="flex items-center justify-between rounded-2xl px-3.5 py-2.5 mb-2.5 border"
+          :class="currentSummary.dividendCashBucket < 0 ? 'bg-red-50 border-red-200' : 'bg-emerald-50 border-emerald-200/80'">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full" :class="currentSummary.dividendCashBucket < 0 ? 'bg-red-500' : 'bg-emerald-500'"></span>
+            <span class="text-xs font-bold" :class="currentSummary.dividendCashBucket < 0 ? 'text-red-700' : 'text-emerald-800'">
+              남은 분배금 (미사용 예수금)
+            </span>
+          </div>
+          <div class="text-right">
+            <span class="text-sm font-extrabold" :class="currentSummary.dividendCashBucket < 0 ? 'text-red-600' : 'text-emerald-700'">
+              {{ formatKRW(currentSummary.dividendCashBucket) }}
+            </span>
+            <span class="text-[11px] font-bold ml-1" :class="currentSummary.dividendCashBucket < 0 ? 'text-red-500' : 'text-emerald-600'">
+              ({{ divLifecyclePct.cash.toFixed(1) }}%)
+            </span>
+          </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2.5 text-[11px]">
-          <div class="flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-[#3182F6]"></span>
-            <span class="text-[#6B7684]">재매수 {{ divLifecyclePct.reinvest.toFixed(0) }}%</span>
+        <div class="w-full h-3 bg-gray-100 rounded-full overflow-hidden flex">
+          <div class="bg-[#3182F6] h-full transition-all duration-300" :style="{ width: divLifecyclePct.reinvest + '%' }" title="배당 재매수"></div>
+          <div class="bg-emerald-500 h-full transition-all duration-300" :style="{ width: divLifecyclePct.cash + '%' }" title="남은 분배금"></div>
+          <div class="bg-amber-500 h-full transition-all duration-300" :style="{ width: divLifecyclePct.interest + '%' }" title="대출이자 납부"></div>
+          <div class="bg-gray-400 h-full transition-all duration-300" :style="{ width: divLifecyclePct.withdraw + '%' }" title="외부 인출"></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 mt-2.5 text-[11px]">
+          <div class="flex items-center justify-between bg-[#F9FAFB] rounded-xl px-2.5 py-1.5">
+            <span class="flex items-center gap-1.5 text-[#6B7684]">
+              <span class="w-2 h-2 rounded-full bg-[#3182F6]"></span>
+              <span>재매수 {{ divLifecyclePct.reinvest.toFixed(1) }}%</span>
+            </span>
+            <span class="font-extrabold text-[#191F28]">{{ formatKRW(currentSummary.divUsedForReinvest) }}</span>
           </div>
-          <div class="flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-            <span class="text-[#6B7684]">미사용 {{ divLifecyclePct.cash.toFixed(0) }}%</span>
+          <div class="flex items-center justify-between bg-[#F9FAFB] rounded-xl px-2.5 py-1.5">
+            <span class="flex items-center gap-1.5 text-[#6B7684]">
+              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              <span>남은 금액 {{ divLifecyclePct.cash.toFixed(1) }}%</span>
+            </span>
+            <span class="font-extrabold" :class="currentSummary.dividendCashBucket < 0 ? 'text-red-600' : 'text-emerald-600'">
+              {{ formatKRW(currentSummary.dividendCashBucket) }}
+            </span>
           </div>
-          <div class="flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-            <span class="text-[#6B7684]">이자납부 {{ divLifecyclePct.interest.toFixed(0) }}%</span>
+          <div class="flex items-center justify-between bg-[#F9FAFB] rounded-xl px-2.5 py-1.5">
+            <span class="flex items-center gap-1.5 text-[#6B7684]">
+              <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+              <span>이자납부 {{ divLifecyclePct.interest.toFixed(1) }}%</span>
+            </span>
+            <span class="font-extrabold text-[#4E5968]">{{ formatKRW(currentSummary.divUsedForInterest) }}</span>
           </div>
-          <div class="flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-gray-400"></span>
-            <span class="text-[#6B7684]">외부인출 {{ divLifecyclePct.withdraw.toFixed(0) }}%</span>
+          <div class="flex items-center justify-between bg-[#F9FAFB] rounded-xl px-2.5 py-1.5">
+            <span class="flex items-center gap-1.5 text-[#6B7684]">
+              <span class="w-2 h-2 rounded-full bg-gray-400"></span>
+              <span>{{ currentSummary.divUsedForLoanRepay > 0 ? '인출·상환' : '외부인출' }} {{ divLifecyclePct.withdraw.toFixed(1) }}%</span>
+            </span>
+            <span class="font-extrabold text-[#4E5968]">{{ formatKRW(currentSummary.divWithdrawnExternal + currentSummary.divUsedForLoanRepay) }}</span>
           </div>
         </div>
       </div>
@@ -1595,10 +1629,26 @@ function safeSetStorage(key, val) {
     localStorage.setItem(key, JSON.stringify(val));
   } catch (e) {}
 }
+function getTodayDateStr() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+function normalizeYearMonth(dateStr) {
+  if (!dateStr) return '';
+  const cleaned = String(dateStr).trim().replace(/[./]/g, '-');
+  const match = cleaned.match(/^(\d{4})-(\d{1,2})/);
+  if (!match) return '';
+  return `${match[1]}-${match[2].padStart(2, '0')}`;
+}
 
 createApp({
   data() {
+    const todayStr = getTodayDateStr();
     return {
+      todayDateStr: todayStr,
       activeTab: 'home',
       ledgerSubTab: 'TRADES',
       selectedFund: 'ALL',
@@ -1673,7 +1723,7 @@ createApp({
         price: 15610,
         fee: 0,
         loan_name: '증권담보대출',
-        trade_date: '2026-11-11',
+        trade_date: todayStr,
         allowMixPrincipal: true
       },
       divForm: {
@@ -1685,15 +1735,15 @@ createApp({
         dividend_per_share: 245,
         tax_amount: 4200,
         total_received: 142800,
-        record_date: '2026-10-30',
-        pay_date: '2026-11-04'
+        record_date: todayStr,
+        pay_date: todayStr
       },
       cashForm: {
         flow_type: 'DEPOSIT',
         fund_id: 'A',
         transferDir: 'A_TO_B',
         amount: 1000000,
-        flow_date: '2026-11-11',
+        flow_date: todayStr,
         memo: ''
       },
       priceEditForm: {
@@ -1719,7 +1769,7 @@ createApp({
         fund_id: 'B',
         amount: 0,
         source: 'DIVIDEND',
-        pay_date: '2026-11-11'
+        pay_date: todayStr
       },
       repayForm: {
         loan_id: null,
@@ -1743,7 +1793,9 @@ createApp({
       return this.fundNames[this.selectedFund] || ('자금 ' + this.selectedFund);
     },
     currentYearMonthLabel() {
-      return '2026년 11월';
+      const ym = (this.todayDateStr || getTodayDateStr()).slice(0, 7);
+      const [y, m] = ym.split('-');
+      return `${y}년 ${parseInt(m, 10)}월`;
     },
 
     // 자금 A, 자금 B, 전체(ALL) 각각의 보유 종목 및 재무 지표 계산 엔진
@@ -1919,6 +1971,8 @@ createApp({
         let totalPaidInterest = 0;
         let divUsedForInterest = 0;
         let divWithdrawnExternal = 0;
+        let divUsedForLoanRepay = 0;
+        let divUsedForReinvest = 0;
 
         // 현금 원장 반영
         cfList.forEach(cf => {
@@ -1941,8 +1995,12 @@ createApp({
           } else if (cf.flow_type === 'LOAN_IN') {
             principalCashBucket += amt;
           } else if (cf.flow_type === 'LOAN_REPAY') {
-            if (cf.bucket === 'DIVIDEND') dividendCashBucket -= amt;
-            else if (cf.bucket === 'PRINCIPAL') principalCashBucket -= amt;
+            if (cf.bucket === 'DIVIDEND') {
+              dividendCashBucket -= amt;
+              divUsedForLoanRepay += amt;
+            } else if (cf.bucket === 'PRINCIPAL') {
+              principalCashBucket -= amt;
+            }
           } else if (cf.flow_type === 'INTEREST_PAY') {
             totalPaidInterest += amt;
             if (cf.bucket === 'DIVIDEND') {
@@ -1967,6 +2025,7 @@ createApp({
             const mixedPrin = Number(tr.principal_mixed_amount || 0);
             const divUsed = Math.max(0, totalAmt - mixedPrin);
             dividendCashBucket -= divUsed;
+            divUsedForReinvest += divUsed;
             principalCashBucket -= mixedPrin;
           } else if (tr.trade_type === 'SELL') {
             const netProceeds = tr.shares * tr.price - (tr.fee || 0);
@@ -1996,16 +2055,16 @@ createApp({
         const netProfitAfterInterest = totalReturnKRW - totalPaidInterest;
         const netProfitAfterInterestRate = baseDenom > 0 ? (netProfitAfterInterest / baseDenom) * 100 : 0;
 
-        // 5) 이번 달(2026-11) 분배금 및 이자 현금흐름
-        const currentYM = '2026-11';
+        // 5) 이번 달 분배금 및 이자 현금흐름 (오늘 날짜 기준 자동 갱신)
+        const currentYM = (this.todayDateStr || getTodayDateStr()).slice(0, 7);
         const thisMonthReceivedDiv = divList
-          .filter(d => (d.pay_date || '').startsWith(currentYM))
+          .filter(d => normalizeYearMonth(d.pay_date) === currentYM)
           .reduce((s, d) => s + Number(d.total_received || 0), 0);
         const thisMonthExpectedDiv = expectedDivList
-          .filter(d => (d.pay_date || '').startsWith(currentYM))
+          .filter(d => normalizeYearMonth(d.pay_date) === currentYM)
           .reduce((s, d) => s + Number(d.total_received || 0), 0);
         const thisMonthPaidInterest = cfList
-          .filter(c => c.flow_type === 'INTEREST_PAY' && (c.flow_date || '').startsWith(currentYM))
+          .filter(c => c.flow_type === 'INTEREST_PAY' && normalizeYearMonth(c.flow_date) === currentYM)
           .reduce((s, c) => s + Number(c.amount || 0), 0);
         const thisMonthNetCashFlow = thisMonthReceivedDiv - thisMonthPaidInterest;
 
@@ -2033,8 +2092,10 @@ createApp({
           totalDividendsReceived,
           reinvestCostTotal: totalReinvestCost,
           reinvestSharesTotal: Math.round(totalReinvestShares),
+          divUsedForReinvest,
           divUsedForInterest,
           divWithdrawnExternal,
+          divUsedForLoanRepay,
           thisMonthReceivedDiv,
           thisMonthExpectedDiv,
           thisMonthPaidInterest,
@@ -2089,10 +2150,11 @@ createApp({
     divLifecyclePct() {
       const total = this.currentSummary.totalDividendsReceived;
       if (total <= 0) return { reinvest: 0, cash: 0, interest: 0, withdraw: 0 };
-      const reinvest = Math.min(100, Math.max(0, (this.currentSummary.reinvestCostTotal / total) * 100));
+      const reinvest = Math.min(100, Math.max(0, (this.currentSummary.divUsedForReinvest / total) * 100));
       const interest = Math.min(100, Math.max(0, (this.currentSummary.divUsedForInterest / total) * 100));
-      const withdraw = Math.min(100, Math.max(0, (this.currentSummary.divWithdrawnExternal / total) * 100));
-      const cash = Math.max(0, 100 - reinvest - interest - withdraw);
+      const withdrawAmt = this.currentSummary.divWithdrawnExternal + this.currentSummary.divUsedForLoanRepay;
+      const withdraw = Math.min(100, Math.max(0, (withdrawAmt / total) * 100));
+      const cash = Math.min(100, Math.max(0, (Math.max(0, this.currentSummary.dividendCashBucket) / total) * 100));
       return { reinvest, cash, interest, withdraw };
     },
 
@@ -2102,22 +2164,45 @@ createApp({
     },
 
     recentSixMonthsStats() {
-      const months = ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'];
       const isAll = this.selectedFund === 'ALL';
+      let endYM = (this.todayDateStr || getTodayDateStr()).slice(0, 7);
+      this.dividends.forEach(d => {
+        if ((isAll || d.fund_id === this.selectedFund) && d.stage === 'RECEIVED') {
+          const ym = normalizeYearMonth(d.pay_date);
+          if (ym && ym > endYM) endYM = ym;
+        }
+      });
+      this.cashFlows.forEach(c => {
+        if ((isAll || c.fund_id === this.selectedFund) && c.flow_type === 'INTEREST_PAY') {
+          const ym = normalizeYearMonth(c.flow_date);
+          if (ym && ym > endYM) endYM = ym;
+        }
+      });
+
+      const [endY, endM] = endYM.split('-').map(n => parseInt(n, 10));
+      const months = [];
+      for (let i = 5; i >= 0; i--) {
+        const dt = new Date(endY, endM - 1 - i, 1);
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        months.push(`${y}-${m}`);
+      }
+
       const raw = months.map(ym => {
         const divAmount = this.dividends
-          .filter(d => (isAll || d.fund_id === this.selectedFund) && d.stage === 'RECEIVED' && (d.pay_date || '').startsWith(ym))
+          .filter(d => (isAll || d.fund_id === this.selectedFund) && d.stage === 'RECEIVED' && normalizeYearMonth(d.pay_date) === ym)
           .reduce((s, d) => s + Number(d.total_received || 0), 0);
         const interestAmount = this.cashFlows
-          .filter(c => (isAll || c.fund_id === this.selectedFund) && c.flow_type === 'INTEREST_PAY' && (c.flow_date || '').startsWith(ym))
+          .filter(c => (isAll || c.fund_id === this.selectedFund) && c.flow_type === 'INTEREST_PAY' && normalizeYearMonth(c.flow_date) === ym)
           .reduce((s, c) => s + Number(c.amount || 0), 0);
         return { ym, label: parseInt(ym.split('-')[1], 10) + '월', divAmount, interestAmount };
       });
-      const maxVal = Math.max(100000, ...raw.map(r => Math.max(r.divAmount, r.interestAmount)));
+      const rawMax = Math.max(0, ...raw.map(r => Math.max(r.divAmount, r.interestAmount)));
+      const maxVal = rawMax > 0 ? rawMax : 100000;
       return raw.map(r => ({
         ...r,
-        divHeightPct: Math.max(6, Math.round((r.divAmount / maxVal) * 100)),
-        intHeightPct: r.interestAmount > 0 ? Math.max(6, Math.round((r.interestAmount / maxVal) * 100)) : 0
+        divHeightPct: r.divAmount > 0 ? Math.max(8, Math.round((r.divAmount / maxVal) * 100)) : 4,
+        intHeightPct: r.interestAmount > 0 ? Math.max(8, Math.round((r.interestAmount / maxVal) * 100)) : 0
       }));
     },
 
@@ -2177,6 +2262,7 @@ createApp({
   },
 
   mounted() {
+    this.todayDateStr = getTodayDateStr();
     this.updateMarketSlotLabel();
     if (this.sbConfigForm.url && this.sbConfigForm.key) {
       this.initSupabase();
@@ -2188,6 +2274,7 @@ createApp({
     // 스마트폰 화면 복귀 시 자동 시세 시간 체크 및 재조회
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
+        this.todayDateStr = getTodayDateStr();
         this.updateMarketSlotLabel();
         if (this.supabaseConnected || (this.sbConfigForm.url && this.sbConfigForm.key)) {
           this.refreshPrices();
@@ -2302,6 +2389,7 @@ createApp({
 
     // 장 시간대에 따른 시초가 / 12시 / 마감가 구분 표시
     updateMarketSlotLabel() {
+      this.todayDateStr = getTodayDateStr();
       const now = new Date();
       const hhmm = now.getHours() * 100 + now.getMinutes();
       if (hhmm >= 900 && hhmm < 1200) {
@@ -2404,9 +2492,15 @@ createApp({
 
     // 모달 제어 및 입력 폼 처리
     openActionModal(tab) {
+      const today = getTodayDateStr();
+      this.todayDateStr = today;
       this.actionModalTab = tab || 'TRADE';
       this.tradeForm.editingId = null;
       this.divForm.editingId = null;
+      this.tradeForm.trade_date = today;
+      this.divForm.record_date = today;
+      this.divForm.pay_date = today;
+      this.cashForm.flow_date = today;
       if (this.selectedFund === 'A' || this.selectedFund === 'B') {
         this.tradeForm.allocMode = this.selectedFund;
         this.cashForm.fund_id = this.selectedFund;
@@ -2452,7 +2546,7 @@ createApp({
         splitSharesB: 5,
         price: p.close_price,
         fee: 0,
-        trade_date: '2026-11-11',
+        trade_date: getTodayDateStr(),
         allowMixPrincipal: true
       };
       this.actionModalTab = 'TRADE';
@@ -2460,8 +2554,11 @@ createApp({
     },
 
     prefillDividendModal(ticker) {
+      const today = getTodayDateStr();
       this.divForm.editingId = null;
       this.divForm.ticker = ticker;
+      this.divForm.record_date = today;
+      this.divForm.pay_date = today;
       this.divForm.allocMode = this.selectedFund === 'ALL' ? 'AUTO_AB' : this.selectedFund;
       this.onDivTickerChange();
       this.actionModalTab = 'DIVIDEND';
@@ -2873,7 +2970,7 @@ createApp({
           flow_type: 'LOAN_IN',
           bucket: 'PRINCIPAL',
           amount: newLoan.principal_balance,
-          flow_date: '2026-11-11',
+          flow_date: getTodayDateStr(),
           memo: `${newLoan.loan_name} 대출 실행금 입금`
         });
       }
@@ -2889,7 +2986,7 @@ createApp({
         fund_id: ln.fund_id,
         amount: Math.round(ln.principal_balance * (ln.interest_rate / 100) / 12),
         source: 'DIVIDEND',
-        pay_date: '2026-11-11'
+        pay_date: getTodayDateStr()
       };
       this.showLoanModal = true;
     },
@@ -2921,6 +3018,7 @@ createApp({
       const ln = this.loans.find(l => l.id === this.repayForm.loan_id);
       if (!ln) return;
       const amt = Number(this.repayForm.amount || 0);
+      const today = getTodayDateStr();
       if (this.repayForm.mode === 'REPAY') {
         ln.principal_balance = Math.max(0, ln.principal_balance - amt);
         this.cashFlows.push({
@@ -2929,7 +3027,7 @@ createApp({
           flow_type: 'LOAN_REPAY',
           bucket: this.repayForm.source,
           amount: amt,
-          flow_date: '2026-11-11',
+          flow_date: today,
           memo: `${ln.loan_name} 원금 일부 상환`
         });
       } else {
@@ -2940,7 +3038,7 @@ createApp({
           flow_type: 'LOAN_IN',
           bucket: 'PRINCIPAL',
           amount: amt,
-          flow_date: '2026-11-11',
+          flow_date: today,
           memo: `${ln.loan_name} 추가 대출 실행`
         });
       }
@@ -3222,7 +3320,7 @@ createApp({
                 const tk = this.normalizeTicker(r['종목코드'] || r['ticker'] || '498400');
                 const shares = Number(r['수량'] || r['shares'] || 0);
                 const price = Number(r['체결단가'] || r['단가'] || r['price'] || 0);
-                const date = String(r['거래일자'] || r['일자'] || r['trade_date'] || '2026-11-11').slice(0, 10);
+                const date = String(r['거래일자'] || r['일자'] || r['trade_date'] || getTodayDateStr()).slice(0, 10);
                 const fee = Number(r['수수료'] || r['fee'] || 0);
                 const loanName = String(r['연결대출명'] || r['loan_name'] || '');
                 const name = r['종목명'] || r['name'] || this.getTickerName(tk);
@@ -3242,7 +3340,7 @@ createApp({
                 }
               } else if (r['실입금액(세후)'] || r['주당분배금(세전)'] || r['total_received']) {
                 const tk = this.normalizeTicker(r['종목코드'] || r['ticker'] || '498400');
-                const payDate = String(r['지급일'] || r['pay_date'] || '2026-11-04').slice(0, 10);
+                const payDate = String(r['지급일'] || r['pay_date'] || getTodayDateStr()).slice(0, 10);
                 const recDate = String(r['분배기준일'] || r['record_date'] || payDate).slice(0, 10);
                 const sharesHeld = Number(r['지급대상수량'] || r['shares_held'] || 100);
                 const dps = Number(r['주당분배금(세전)'] || r['dividend_per_share'] || 0);
