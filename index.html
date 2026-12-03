@@ -86,18 +86,18 @@
     <!-- 글로벌 자금 선택기 (전체 / 자금 A / 자금 B) + 빠른 기록 버튼 -->
     <div class="flex items-center gap-2">
       <div class="flex-1 bg-[#E5E8EB] p-1 rounded-2xl grid grid-cols-3 gap-1">
-        <button @click="selectedFund = 'ALL'"
+        <button @click="selectedFund = 'ALL'; selectedWeeklyIndex = null"
           class="py-1.5 rounded-xl text-xs font-bold transition-all"
           :class="selectedFund === 'ALL' ? 'bg-white text-[#191F28] shadow-sm' : 'text-[#6B7684]'">
           전체 (A+B)
         </button>
-        <button @click="selectedFund = 'A'"
+        <button @click="selectedFund = 'A'; selectedWeeklyIndex = null"
           class="py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1"
           :class="selectedFund === 'A' ? 'bg-white text-[#3182F6] shadow-sm' : 'text-[#6B7684]'">
           <span class="w-1.5 h-1.5 rounded-full bg-[#3182F6]"></span>
           <span class="truncate">{{ fundNames.A }}</span>
         </button>
-        <button @click="selectedFund = 'B'"
+        <button @click="selectedFund = 'B'; selectedWeeklyIndex = null"
           class="py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1"
           :class="selectedFund === 'B' ? 'bg-white text-purple-600 shadow-sm' : 'text-[#6B7684]'">
           <span class="w-1.5 h-1.5 rounded-full bg-purple-600"></span>
@@ -354,6 +354,111 @@
         <div class="mt-2.5 flex items-center justify-end gap-3 text-[11px] text-[#6B7684]">
           <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-[#3182F6]"></span>실수령 분배금</span>
           <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-amber-400"></span>납부 대출이자</span>
+        </div>
+      </div>
+
+      <!-- 5. 주차별 수익률 & 계좌 잔고 이중 차트 (고정 높이 + 기간 선택) -->
+      <div class="toss-card p-5">
+        <div class="flex items-start justify-between gap-2 mb-3">
+          <div>
+            <div class="flex items-center gap-1.5">
+              <h2 class="text-sm font-extrabold text-[#191F28]">주차별 수익률 & 계좌 잔고</h2>
+              <span v-if="weeklyChartModel.isCondensed" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-100 text-[#6B7684]">
+                월말 요약
+              </span>
+            </div>
+            <p class="text-[11px] text-[#8B95A1]">{{ selectedFundLabel }} · 총 {{ weeklyChartModel.totalActiveWeeks }}주 기록</p>
+          </div>
+          <!-- 보기 전환 (함께 / 수익률 / 잔고) -->
+          <div class="bg-[#F2F4F6] p-0.5 rounded-xl flex text-[10px] font-bold shrink-0">
+            <button v-for="md in [{k:'BOTH', l:'함께'}, {k:'RATE', l:'수익률'}, {k:'BALANCE', l:'잔고'}]" :key="md.k"
+              @click="weeklyChartMode = md.k"
+              class="px-2 py-1 rounded-lg transition"
+              :class="weeklyChartMode === md.k ? 'bg-white text-[#191F28] shadow-xs' : 'text-[#6B7684]'">
+              {{ md.l }}
+            </button>
+          </div>
+        </div>
+
+        <!-- 선택 주차 상세 배너 (터치 시 실시간 갱신) -->
+        <div v-if="activeWeeklyPoint" class="bg-[#F9FAFB] border border-gray-100 rounded-2xl px-3.5 py-2.5 mb-3 flex items-center justify-between gap-2">
+          <div>
+            <div class="text-[11px] font-bold text-[#6B7684]">{{ activeWeeklyPoint.weekDate }} 기준</div>
+            <div class="text-xs font-extrabold text-[#191F28] mt-0.5">
+              순자산 {{ formatKRW(activeWeeklyPoint.netAsset) }}
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="text-sm font-extrabold" :class="activeWeeklyPoint.totalReturnRate >= 0 ? 'toss-up' : 'toss-down'">
+              {{ formatSignedPct(activeWeeklyPoint.totalReturnRate) }}
+            </div>
+            <div class="text-[10px] font-semibold text-[#8B95A1]">
+              원금 {{ formatCompactKRW(activeWeeklyPoint.netInvestedPrincipal) }} · 손익 {{ formatSignedKRW(activeWeeklyPoint.totalReturnKRW) }}
+            </div>
+          </div>
+        </div>
+
+        <!-- SVG 이중 차트 (막대: 계좌잔고 / 꺾은선: 총수익률 TR) -->
+        <div v-if="weeklyChartModel.items.length > 0" class="w-full select-none">
+          <svg viewBox="0 0 320 152" class="w-full h-40 overflow-visible">
+            <!-- 수익률 0% 기준선 -->
+            <line v-if="weeklyChartMode !== 'BALANCE' && weeklyChartModel.zeroLineY !== null"
+              x1="8" :y1="weeklyChartModel.zeroLineY" x2="312" :y2="weeklyChartModel.zeroLineY"
+              stroke="#E5E8EB" stroke-width="1" stroke-dasharray="3 3" />
+            <text v-if="weeklyChartMode !== 'BALANCE' && weeklyChartModel.zeroLineY !== null"
+              x="10" :y="weeklyChartModel.zeroLineY - 3" font-size="8" fill="#8B95A1" font-weight="600">0%</text>
+
+            <!-- 계좌 잔고 막대 -->
+            <g v-if="weeklyChartMode !== 'RATE'">
+              <rect v-for="(it, idx) in weeklyChartModel.items" :key="'bar_' + it.weekKey"
+                :x="it.barX" :y="it.barY" :width="it.barW" :height="it.barH" rx="3"
+                :fill="idx === weeklyChartModel.activeIdx ? (weeklyChartMode === 'BALANCE' ? '#1B64DA' : '#60A5FA') : (weeklyChartMode === 'BALANCE' ? '#93C5FD' : '#DBEAFE')" />
+            </g>
+
+            <!-- 수익률 꺾은선 -->
+            <polyline v-if="weeklyChartMode !== 'BALANCE' && weeklyChartModel.linePoints"
+              fill="none" stroke="#191F28" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+              :points="weeklyChartModel.linePoints" />
+
+            <!-- 데이터 점 & X축 라벨 & 터치 히트영역 -->
+            <g v-for="(it, idx) in weeklyChartModel.items" :key="'pt_' + it.weekKey"
+              class="cursor-pointer" @click="selectedWeeklyIndex = idx">
+              <circle v-if="weeklyChartMode !== 'BALANCE'"
+                :cx="it.x" :cy="it.y"
+                :r="idx === weeklyChartModel.activeIdx ? 4.5 : 2.8"
+                :fill="it.totalReturnRate >= 0 ? '#F04452' : '#3182F6'"
+                stroke="#FFFFFF" stroke-width="1.5" />
+              <text v-if="it.showLabel" :x="it.x" y="144" text-anchor="middle" font-size="9"
+                :fill="idx === weeklyChartModel.activeIdx ? '#3182F6' : '#8B95A1'"
+                :font-weight="idx === weeklyChartModel.activeIdx ? '800' : '600'">
+                {{ it.label }}
+              </text>
+              <rect :x="it.hitX" y="0" :width="it.hitW" height="152" fill="transparent" />
+            </g>
+          </svg>
+        </div>
+        <div v-else class="py-8 text-center text-xs text-[#8B95A1]">
+          표시할 주차 기록이 아직 없습니다.
+        </div>
+
+        <!-- 하단 기간 선택 & 범례 -->
+        <div class="mt-2 pt-2.5 border-t border-gray-100 flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex gap-1">
+            <button v-for="rg in [{k:'8W', l:'최근 8주'}, {k:'12W', l:'12주'}, {k:'6M', l:'6개월'}, {k:'ALL', l:'전체'}]" :key="rg.k"
+              @click="weeklyChartRange = rg.k; selectedWeeklyIndex = null"
+              class="px-2 py-1 rounded-lg text-[10px] font-bold transition"
+              :class="weeklyChartRange === rg.k ? 'bg-[#191F28] text-white' : 'bg-[#F2F4F6] text-[#6B7684]'">
+              {{ rg.l }}
+            </button>
+          </div>
+          <div class="flex items-center gap-2.5 text-[10px] text-[#6B7684]">
+            <span v-if="weeklyChartMode !== 'RATE'" class="flex items-center gap-1">
+              <span class="w-2 h-2 rounded-sm bg-[#93C5FD]"></span>계좌잔고
+            </span>
+            <span v-if="weeklyChartMode !== 'BALANCE'" class="flex items-center gap-1">
+              <span class="w-2 h-0.5 bg-[#191F28]"></span>총수익률(TR)
+            </span>
+          </div>
         </div>
       </div>
 
@@ -1570,6 +1675,28 @@ const PRESET_ETFS = [
   { ticker: '0177R0', name: 'TIGER 반도체TOP10커버드콜액티브', open_price: 8210, noon_price: 7870, close_price: 7870, prev_close: 8100, change_pct: -2.84 }
 ];
 
+// 과거 주간(금요일) 실제 종가 테이블 (공개 ETF 시세 전용 - 첫 투자일 이후 주간 스냅샷 복원용)
+const HISTORICAL_WEEKLY_CLOSES = {
+  '2026-07-31': { '0198A0': 7830, '0219E0': 8395, '498400': 20300 },
+  '2026-08-07': { '0198A0': 8680, '0219E0': 7710, '498400': 18895 },
+  '2026-08-14': { '0198A0': 9385, '0219E0': 8650, '498400': 20750 },
+  '2026-08-21': { '0198A0': 8810, '0219E0': 8710, '498400': 20775 },
+  '2026-08-28': { '0198A0': 8980, '0219E0': 8290, '498400': 20350 },
+  '2026-09-04': { '0198A0': 8580, '0219E0': 8200, '498400': 20075 },
+  '2026-09-11': { '0198A0': 8575, '0219E0': 8455, '498400': 20760 },
+  '2026-09-18': { '0198A0': 8585, '0219E0': 8430, '498400': 20365 },
+  '2026-09-25': { '0198A0': 8740, '0219E0': 8725, '498400': 21000 },
+  '2026-10-02': { '0198A0': 8970, '0219E0': 8435, '498400': 20855 },
+  '2026-10-09': { '0198A0': 8870, '0219E0': 8090, '498400': 19805 },
+  '2026-10-16': { '0198A0': 7760, '0219E0': 6700, '498400': 16340 },
+  '2026-10-23': { '0198A0': 7200, '0219E0': 6590, '498400': 16090 },
+  '2026-10-30': { '0198A0': 6750, '0219E0': 6715, '498400': 16765 },
+  '2026-11-06': { '0198A0': 5980, '0219E0': 5830, '498400': 14655 },
+  '2026-11-13': { '0198A0': 6360, '0219E0': 6150, '498400': 15120 },
+  '2026-11-20': { '0198A0': 5895, '0219E0': 5625, '498400': 13885 },
+  '2026-11-27': { '0198A0': 6380, '0219E0': 5535, '498400': 13980 }
+};
+
 const MIGRATION_SQL = `-- Covered Call Tracker v2.0 Supabase 마이그레이션 SQL
 -- 기존 데이터는 100% 보존되며 자금 A('A')로 기본 귀속됩니다.
 
@@ -1643,6 +1770,19 @@ function normalizeYearMonth(dateStr) {
   if (!match) return '';
   return `${match[1]}-${match[2].padStart(2, '0')}`;
 }
+function getWeekFridayStr(dateStr) {
+  const cleaned = String(dateStr || getTodayDateStr()).trim().replace(/[./]/g, '-').slice(0, 10);
+  const parts = cleaned.split('-').map(n => parseInt(n, 10));
+  if (parts.length !== 3 || parts.some(isNaN)) return getTodayDateStr();
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  const day = d.getDay();
+  const diff = day === 0 ? -2 : (5 - day);
+  d.setDate(d.getDate() + diff);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${dd}`;
+}
 
 createApp({
   data() {
@@ -1684,6 +1824,10 @@ createApp({
       expandedCards: {},
       tradeFilter: 'ALL',
       divFilter: 'ALL',
+      weeklyChartRange: '8W',
+      weeklyChartMode: 'BOTH',
+      selectedWeeklyIndex: null,
+      weeklySnapshots: safeGetStorage('cc_v2_weekly_snapshots', []),
 
       // 모달 상태
       showActionModal: false,
@@ -2206,6 +2350,121 @@ createApp({
       }));
     },
 
+    weeklyChartModel() {
+      const fKey = this.selectedFund;
+      const sorted = (this.weeklySnapshots || [])
+        .slice()
+        .sort((a, b) => String(a.weekDate || '').localeCompare(String(b.weekDate || '')));
+
+      const rawAll = sorted.map(s => {
+        const d = s[fKey] || s.ALL || {};
+        return {
+          weekKey: s.weekKey || s.weekDate,
+          weekDate: s.weekDate,
+          label: s.label || String(s.weekDate || '').slice(5).replace('-', '/'),
+          netAsset: Number(d.netAsset || 0),
+          netInvestedPrincipal: Number(d.netInvestedPrincipal || 0),
+          totalReturnKRW: Number(d.totalReturnKRW || 0),
+          totalReturnRate: Number(d.totalReturnRate || 0)
+        };
+      });
+
+      const firstActiveIdx = rawAll.findIndex(r => r.netInvestedPrincipal > 0 || r.netAsset > 0);
+      const activeList = firstActiveIdx >= 0 ? rawAll.slice(firstActiveIdx) : rawAll;
+      const totalActiveWeeks = activeList.length;
+
+      let sliced = activeList;
+      if (this.weeklyChartRange === '8W') sliced = activeList.slice(-8);
+      else if (this.weeklyChartRange === '12W') sliced = activeList.slice(-12);
+      else if (this.weeklyChartRange === '6M') sliced = activeList.slice(-26);
+
+      // 14주 초과 시 월말 기준 요약으로 고정 폭/높이 유지 (장기 누적 시 스크롤 비대화 방지)
+      let isCondensed = false;
+      let displayPts = sliced;
+      if (sliced.length > 14) {
+        isCondensed = true;
+        const byMonth = new Map();
+        sliced.forEach(pt => {
+          const ym = normalizeYearMonth(pt.weekDate) || String(pt.weekDate || '').slice(0, 7);
+          const monthNum = parseInt((ym.split('-')[1] || '0'), 10);
+          byMonth.set(ym, { ...pt, label: monthNum > 0 ? `${monthNum}월` : pt.label });
+        });
+        displayPts = Array.from(byMonth.values());
+        if (displayPts.length > 14) {
+          const sampled = [displayPts[0]];
+          const step = (displayPts.length - 1) / 11;
+          for (let i = 1; i < 11; i++) {
+            sampled.push(displayPts[Math.round(i * step)]);
+          }
+          sampled.push(displayPts[displayPts.length - 1]);
+          displayPts = sampled;
+        }
+      }
+
+      if (displayPts.length === 0) {
+        return { items: [], linePoints: '', zeroLineY: null, activeIdx: 0, isCondensed: false, totalActiveWeeks: 0 };
+      }
+
+      const n = displayPts.length;
+      const svgLeft = 18;
+      const svgRight = 302;
+      const svgTop = 18;
+      const svgBottom = 124;
+      const chartH = svgBottom - svgTop;
+      const colW = n > 1 ? (svgRight - svgLeft) / (n - 1) : 0;
+      const slotW = (svgRight - svgLeft) / Math.max(1, n);
+      const barW = Math.max(6, Math.min(20, slotW * 0.48));
+
+      const maxBal = Math.max(100000, ...displayPts.map(p => p.netAsset)) * 1.12;
+      const rates = displayPts.map(p => p.totalReturnRate);
+      let minR = Math.min(0, ...rates);
+      let maxR = Math.max(0, ...rates);
+      if (maxR - minR < 2) {
+        minR -= 2;
+        maxR += 2;
+      }
+      const padR = (maxR - minR) * 0.16;
+      const minScaleR = minR - padR;
+      const maxScaleR = maxR + padR;
+      const yOfRate = (r) => svgTop + ((maxScaleR - r) / (maxScaleR - minScaleR)) * chartH;
+      const zeroLineY = (0 >= minScaleR && 0 <= maxScaleR) ? Math.round(yOfRate(0) * 10) / 10 : null;
+
+      const labelStride = n <= 8 ? 1 : Math.ceil(n / 6);
+      const items = displayPts.map((pt, idx) => {
+        const x = n === 1 ? 160 : (svgLeft + idx * colW);
+        const y = yOfRate(pt.totalReturnRate);
+        const barH = Math.max(3, (Math.max(0, pt.netAsset) / maxBal) * chartH);
+        const barY = svgBottom - barH;
+        const hitW = n === 1 ? 300 : Math.max(20, colW);
+        const showLabel = (idx === 0 || idx === n - 1 || idx % labelStride === 0);
+        return {
+          ...pt,
+          x: Math.round(x * 10) / 10,
+          y: Math.round(y * 10) / 10,
+          barX: Math.round((x - barW / 2) * 10) / 10,
+          barY: Math.round(barY * 10) / 10,
+          barW: Math.round(barW * 10) / 10,
+          barH: Math.round(barH * 10) / 10,
+          hitX: Math.round((x - hitW / 2) * 10) / 10,
+          hitW: Math.round(hitW * 10) / 10,
+          showLabel
+        };
+      });
+
+      const linePoints = items.map(it => `${it.x},${it.y}`).join(' ');
+      const activeIdx = (this.selectedWeeklyIndex !== null && this.selectedWeeklyIndex >= 0 && this.selectedWeeklyIndex < items.length)
+        ? this.selectedWeeklyIndex
+        : (items.length - 1);
+
+      return { items, linePoints, zeroLineY, activeIdx, isCondensed, totalActiveWeeks };
+    },
+
+    activeWeeklyPoint() {
+      const m = this.weeklyChartModel;
+      if (!m.items || m.items.length === 0) return null;
+      return m.items[m.activeIdx] || m.items[m.items.length - 1];
+    },
+
     filteredTrades() {
       const isAllFund = this.selectedFund === 'ALL';
       return this.transactions
@@ -2264,6 +2523,7 @@ createApp({
   mounted() {
     this.todayDateStr = getTodayDateStr();
     this.updateMarketSlotLabel();
+    this.syncWeeklySnapshots();
     if (this.sbConfigForm.url && this.sbConfigForm.key) {
       this.initSupabase();
     }
@@ -2336,6 +2596,171 @@ createApp({
       safeSetStorage('cc_v2_dividends', this.dividends);
       safeSetStorage('cc_v2_cashflows', this.cashFlows);
       safeSetStorage('cc_v2_loans', this.loans);
+      this.syncWeeklySnapshots();
+    },
+
+    calcSummaryAsOf(targetFund, asOfDate, weekPriceOverride) {
+      const isAll = targetFund === 'ALL';
+      const txs = this.transactions
+        .filter(t => (isAll || t.fund_id === targetFund) && String(t.trade_date || '') <= asOfDate)
+        .slice()
+        .sort((a, b) => a.trade_date.localeCompare(b.trade_date) || a.id - b.id);
+      const divs = this.dividends.filter(d => (isAll || d.fund_id === targetFund) && d.stage === 'RECEIVED' && String(d.pay_date || '') <= asOfDate);
+      const cfs = this.cashFlows.filter(c => (isAll || c.fund_id === targetFund) && String(c.flow_date || '') <= asOfDate);
+
+      const holdings = {};
+      txs.forEach(tr => {
+        const tk = tr.ticker;
+        if (!holdings[tk]) {
+          holdings[tk] = { shares: 0, pureCashCost: 0, loanCost: 0, reinvestCost: 0, realizedPnl: 0 };
+        }
+        const pos = holdings[tk];
+        const costWithFee = tr.shares * tr.price + (tr.fee || 0);
+        if (tr.trade_type === 'BUY') {
+          pos.shares += tr.shares;
+          pos.pureCashCost += costWithFee;
+        } else if (tr.trade_type === 'LOAN_BUY') {
+          pos.shares += tr.shares;
+          pos.loanCost += costWithFee;
+        } else if (tr.trade_type === 'REINVEST') {
+          const mixedPrin = Number(tr.principal_mixed_amount || 0);
+          const divUsed = Math.max(0, costWithFee - mixedPrin);
+          pos.shares += tr.shares;
+          pos.reinvestCost += divUsed;
+          pos.pureCashCost += mixedPrin;
+        } else if (tr.trade_type === 'SELL' && pos.shares > 0) {
+          const avg = (pos.pureCashCost + pos.loanCost + pos.reinvestCost) / pos.shares;
+          const ratio = Math.min(1, tr.shares / pos.shares);
+          pos.realizedPnl += (tr.shares * tr.price - (tr.fee || 0)) - (avg * tr.shares);
+          pos.shares = Math.max(0, pos.shares - tr.shares);
+          pos.pureCashCost = Math.max(0, pos.pureCashCost * (1 - ratio));
+          pos.loanCost = Math.max(0, pos.loanCost * (1 - ratio));
+          pos.reinvestCost = Math.max(0, pos.reinvestCost * (1 - ratio));
+        }
+      });
+
+      let stockEvalKRW = 0;
+      let totalPureCashCost = 0;
+      let totalReinvestCost = 0;
+      let totalRealizedPnl = 0;
+      Object.entries(holdings).forEach(([tk, pos]) => {
+        const px = (weekPriceOverride && weekPriceOverride[tk])
+          || (this.pricesMap[tk] && Number(this.pricesMap[tk].close_price))
+          || 0;
+        stockEvalKRW += Math.round(pos.shares * px);
+        totalPureCashCost += pos.pureCashCost + pos.loanCost;
+        totalReinvestCost += pos.reinvestCost;
+        totalRealizedPnl += pos.realizedPnl;
+      });
+
+      let principalCashBucket = 0;
+      let dividendCashBucket = 0;
+      let netInvestedPrincipal = 0;
+      let loanDeltaFromFlows = 0;
+      cfs.forEach(cf => {
+        const amt = Number(cf.amount || 0);
+        if (cf.flow_type === 'DEPOSIT' || cf.flow_type === 'TRANSFER_IN') {
+          principalCashBucket += amt;
+          netInvestedPrincipal += amt;
+        } else if (cf.flow_type === 'WITHDRAW_PRIN' || cf.flow_type === 'TRANSFER_OUT') {
+          principalCashBucket -= amt;
+          netInvestedPrincipal -= amt;
+        } else if (cf.flow_type === 'WITHDRAW_DIV') {
+          dividendCashBucket -= amt;
+        } else if (cf.flow_type === 'LOAN_IN') {
+          principalCashBucket += amt;
+          loanDeltaFromFlows += amt;
+        } else if (cf.flow_type === 'LOAN_REPAY') {
+          loanDeltaFromFlows -= amt;
+          if (cf.bucket === 'DIVIDEND') dividendCashBucket -= amt;
+          else if (cf.bucket === 'PRINCIPAL') principalCashBucket -= amt;
+        } else if (cf.flow_type === 'INTEREST_PAY') {
+          if (cf.bucket === 'DIVIDEND') dividendCashBucket -= amt;
+          else if (cf.bucket === 'PRINCIPAL') principalCashBucket -= amt;
+        }
+      });
+
+      const totalDividendsReceived = divs.reduce((s, d) => s + Number(d.total_received || 0), 0);
+      dividendCashBucket += totalDividendsReceived;
+      txs.forEach(tr => {
+        const cost = tr.shares * tr.price + (tr.fee || 0);
+        if (tr.trade_type === 'BUY' || tr.trade_type === 'LOAN_BUY') {
+          principalCashBucket -= cost;
+        } else if (tr.trade_type === 'REINVEST') {
+          const mixed = Number(tr.principal_mixed_amount || 0);
+          dividendCashBucket -= Math.max(0, cost - mixed);
+          principalCashBucket -= mixed;
+        } else if (tr.trade_type === 'SELL') {
+          principalCashBucket += (tr.shares * tr.price - (tr.fee || 0));
+        }
+      });
+
+      const loanList = this.loans.filter(l => isAll || l.fund_id === targetFund);
+      const currentLoanBal = loanList.reduce((s, l) => s + Number(l.principal_balance || 0), 0);
+      const curWeekFri = getWeekFridayStr(this.todayDateStr || getTodayDateStr());
+      const loanBalance = asOfDate >= curWeekFri ? currentLoanBal : Math.max(0, loanDeltaFromFlows);
+
+      const netAsset = Math.round(stockEvalKRW + principalCashBucket + dividendCashBucket - loanBalance);
+      const totalAcqAll = totalPureCashCost + totalReinvestCost;
+      const capitalGainKRW = (stockEvalKRW - totalAcqAll) + totalRealizedPnl;
+      const totalReturnKRW = Math.round(capitalGainKRW + totalDividendsReceived);
+      const baseDenom = netInvestedPrincipal > 0 ? netInvestedPrincipal : (totalPureCashCost > 0 ? totalPureCashCost : totalAcqAll);
+      const totalReturnRate = baseDenom > 0 ? Number(((totalReturnKRW / baseDenom) * 100).toFixed(2)) : 0;
+
+      return {
+        netAsset,
+        netInvestedPrincipal: Math.round(baseDenom),
+        totalReturnKRW,
+        totalReturnRate
+      };
+    },
+
+    syncWeeklySnapshots() {
+      const snapMap = new Map();
+      (this.weeklySnapshots || []).forEach(s => {
+        if (s && s.weekDate) snapMap.set(s.weekDate, s);
+      });
+
+      const curWeekFri = getWeekFridayStr(this.todayDateStr || getTodayDateStr());
+
+      // 과거 공개 주간 종가 테이블 기반으로 첫 투자일~지난주 스냅샷 자동 계산/복원
+      Object.entries(HISTORICAL_WEEKLY_CLOSES).forEach(([fri, priceTbl]) => {
+        if (fri >= curWeekFri) return;
+        const parts = fri.split('-').map(n => parseInt(n, 10));
+        const sumA = this.calcSummaryAsOf('A', fri, priceTbl);
+        const sumB = this.calcSummaryAsOf('B', fri, priceTbl);
+        const sumAll = this.calcSummaryAsOf('ALL', fri, priceTbl);
+        if (sumAll.netInvestedPrincipal > 0 || sumAll.netAsset > 0) {
+          snapMap.set(fri, {
+            weekKey: fri,
+            weekDate: fri,
+            label: `${parts[1]}/${parts[2]}`,
+            A: sumA,
+            B: sumB,
+            ALL: sumAll
+          });
+        }
+      });
+
+      // 이번 주 스냅샷은 현재 실시간 fundSummaries 값으로 최신화
+      const curParts = curWeekFri.split('-').map(n => parseInt(n, 10));
+      const pickLive = (s) => ({
+        netAsset: Math.round(s.netAsset || 0),
+        netInvestedPrincipal: Math.round(s.netInvestedPrincipal || 0),
+        totalReturnKRW: Math.round(s.totalReturnKRW || 0),
+        totalReturnRate: Number((s.totalReturnRate || 0).toFixed(2))
+      });
+      snapMap.set(curWeekFri, {
+        weekKey: curWeekFri,
+        weekDate: curWeekFri,
+        label: `${curParts[1]}/${curParts[2]}`,
+        A: pickLive(this.fundSummaries.A),
+        B: pickLive(this.fundSummaries.B),
+        ALL: pickLive(this.fundSummaries.ALL)
+      });
+
+      this.weeklySnapshots = Array.from(snapMap.values()).sort((a, b) => a.weekDate.localeCompare(b.weekDate));
+      safeSetStorage('cc_v2_weekly_snapshots', this.weeklySnapshots);
     },
 
     showToast(msg) {
@@ -3251,7 +3676,8 @@ createApp({
         transactions: this.transactions,
         dividends: this.dividends,
         cashFlows: this.cashFlows,
-        loans: this.loans
+        loans: this.loans,
+        weeklySnapshots: this.weeklySnapshots
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -3276,6 +3702,7 @@ createApp({
             if (data.cashFlows) this.cashFlows = data.cashFlows;
             if (data.loans) this.loans = data.loans;
             if (data.pricesMap) this.pricesMap = data.pricesMap;
+            if (Array.isArray(data.weeklySnapshots)) this.weeklySnapshots = data.weeklySnapshots;
             if (data.fundNames) {
               this.fundNames = data.fundNames;
               safeSetStorage('cc_v2_fund_names', this.fundNames);
