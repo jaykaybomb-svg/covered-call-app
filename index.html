@@ -310,6 +310,32 @@
             </div>
           </div>
         </div>
+
+        <!-- 홈에서 바로 보는 종목별 남은 분배금 지갑 요약 -->
+        <div v-if="currentSummary.tickerDivWallets.length > 0" class="mt-3.5 pt-3.5 border-t border-gray-100 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-extrabold text-[#191F28]">종목별 남은 분배금 지갑</span>
+            <button @click="activeTab = 'holdings'" class="text-[11px] font-bold text-[#3182F6]">상세·지출 관리 →</button>
+          </div>
+          <div class="grid grid-cols-1 gap-1.5">
+            <div v-for="w in currentSummary.tickerDivWallets" :key="'home_w_' + w.ticker"
+              class="flex items-center justify-between bg-[#F9FAFB] rounded-xl px-3 py-2 border border-gray-100 text-[11px]">
+              <div class="min-w-0 truncate pr-2">
+                <span class="font-bold text-[#191F28]">{{ w.name }}</span>
+                <span class="text-[10px] text-[#8B95A1] ml-1">수령 {{ formatCompactKRW(w.received) }} · 사용 {{ formatCompactKRW(w.totalUsed) }}</span>
+              </div>
+              <span class="font-extrabold shrink-0" :class="w.remaining < 0 ? 'text-red-600' : 'text-emerald-600'">
+                {{ formatKRW(w.remaining) }}
+              </span>
+            </div>
+          </div>
+          <div v-if="currentSummary.unassignedDivUsed > 0" class="flex items-center justify-between bg-amber-50 rounded-xl px-3 py-1.5 border border-amber-200/70 text-[11px] text-amber-800">
+            <span>출처 미지정 분배금 지출 (과거 내역)</span>
+            <button @click="activeTab = 'ledger'; ledgerSubTab = 'CASH'" class="font-extrabold underline">
+              -{{ formatKRW(currentSummary.unassignedDivUsed) }} 지정하기
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- 4. 월별 분배금 캘린더 & 목표 달성률 (기존 배당 캘린더 홈 통합) -->
@@ -535,6 +561,109 @@
         </div>
       </div>
 
+      <!-- 종목별 남은 분배금 지갑 (수령 / 재투자 / 지출 / 미사용 현금) -->
+      <div v-if="currentSummary.tickerDivWallets.length > 0" class="toss-card p-4 space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-extrabold text-[#191F28]">종목별 분배금 지갑 (남은 현금)</h2>
+            <p class="text-[11px] text-[#8B95A1]">재매수·생활비·이자·상환 시 어떤 종목 분배금에서 썼는지 추적합니다.</p>
+          </div>
+          <button @click="openActionModal('CASH', { flow_type: 'WITHDRAW_DIV' })"
+            class="px-2.5 py-1.5 rounded-xl bg-gray-100 text-[#191F28] text-[11px] font-bold shrink-0">
+            + 지출 기록
+          </button>
+        </div>
+
+        <div class="space-y-2.5">
+          <div v-for="w in currentSummary.tickerDivWallets" :key="'wallet_' + w.ticker"
+            class="bg-[#F9FAFB] rounded-2xl p-3.5 border space-y-2"
+            :class="w.remaining < 0 ? 'border-red-200 bg-red-50/40' : 'border-gray-100'">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-extrabold text-[#191F28] truncate">{{ w.name }}</span>
+                  <span class="text-[10px] font-mono text-[#8B95A1] shrink-0">{{ w.ticker }}</span>
+                </div>
+                <div class="text-[11px] text-[#6B7684] mt-0.5">
+                  누적 수령 <b class="text-[#191F28]">{{ formatKRW(w.received) }}</b>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-[10px] font-bold" :class="w.remaining < 0 ? 'text-red-600' : 'text-emerald-700'">
+                  {{ w.remaining < 0 ? '초과 사용' : '남은 분배금' }}
+                </div>
+                <div class="text-base font-extrabold leading-tight" :class="w.remaining < 0 ? 'text-red-600' : 'text-emerald-600'">
+                  {{ formatKRW(w.remaining) }}
+                </div>
+              </div>
+            </div>
+
+            <!-- 종목별 분배금 소진 게이지 바 -->
+            <div class="w-full h-2 bg-gray-200/80 rounded-full overflow-hidden flex">
+              <div class="bg-[#3182F6] h-full transition-all duration-300" :style="{ width: w.reinvestPct + '%' }" title="재투자"></div>
+              <div class="bg-amber-500 h-full transition-all duration-300" :style="{ width: w.interestPct + '%' }" title="이자납부"></div>
+              <div class="bg-gray-400 h-full transition-all duration-300" :style="{ width: w.withdrawPct + '%' }" title="인출·상환"></div>
+              <div class="bg-emerald-500 h-full transition-all duration-300" :style="{ width: w.remainingPct + '%' }" title="남은 금액"></div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 text-[11px] flex-wrap">
+              <div class="flex items-center gap-2.5 flex-wrap text-[#6B7684]">
+                <span>재투자 <b class="text-[#3182F6]">{{ formatKRW(w.reinvestUsed) }}</b><span v-if="w.reinvestShares > 0"> ({{ formatNumber(Math.round(w.reinvestShares)) }}주)</span></span>
+                <span v-if="w.otherUsed > 0">
+                  지출 <b class="text-[#4E5968]">{{ formatKRW(w.otherUsed) }}</b>
+                  <span class="text-[10px] text-[#8B95A1]">
+                    (<template v-if="w.withdrawUsed > 0">인출 {{ formatCompactKRW(w.withdrawUsed) }}</template><template v-if="w.withdrawUsed > 0 && (w.interestUsed > 0 || w.loanRepayUsed > 0)">·</template><template v-if="w.interestUsed > 0">이자 {{ formatCompactKRW(w.interestUsed) }}</template><template v-if="w.interestUsed > 0 && w.loanRepayUsed > 0">·</template><template v-if="w.loanRepayUsed > 0">상환 {{ formatCompactKRW(w.loanRepayUsed) }}</template>)
+                  </span>
+                </span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button @click="openSpendFromTicker(w.ticker)"
+                  class="px-2 py-1 rounded-lg bg-white border border-gray-200 text-[10px] font-bold text-[#191F28] hover:border-[#3182F6]">
+                  이 종목 지출
+                </button>
+                <button @click="prefillTradeModal(w.ticker, 'REINVEST', w.ticker)"
+                  class="px-2 py-1 rounded-lg bg-[#E8F3FF] text-[10px] font-bold text-[#3182F6]">
+                  재매수
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 과거 출처 미지정 현금 지출이 있는 경우에만 표시 -->
+          <div v-if="currentSummary.unassignedDivUsed > 0"
+            class="bg-amber-50 border border-amber-200 rounded-2xl p-3 flex items-center justify-between gap-2 text-[11px]">
+            <div class="text-amber-900">
+              <div class="font-extrabold">미지정(공통) 분배금 지출</div>
+              <div class="text-[10px] text-amber-700">과거 인출·이자·상환 내역 중 종목이 지정되지 않은 금액입니다.</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="font-extrabold text-amber-700">-{{ formatKRW(currentSummary.unassignedDivUsed) }}</div>
+              <button @click="activeTab = 'ledger'; ledgerSubTab = 'CASH'" class="text-[10px] font-bold text-amber-800 underline">
+                원장에서 지정 →
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 전체 합계 요약 줄 (상단 미사용 분배금과 항상 100% 일치) -->
+        <div class="pt-2.5 border-t border-gray-200/80 grid grid-cols-3 gap-2 text-center text-[11px]">
+          <div class="bg-[#F2F4F6] rounded-xl py-2 px-1.5">
+            <div class="text-[10px] text-[#6B7684]">합계 수령액</div>
+            <div class="font-extrabold text-[#191F28] mt-0.5">{{ formatKRW(currentSummary.totalDividendsReceived) }}</div>
+          </div>
+          <div class="bg-[#F2F4F6] rounded-xl py-2 px-1.5">
+            <div class="text-[10px] text-[#6B7684]">합계 재투자 ({{ formatNumber(currentSummary.reinvestSharesTotal) }}주)</div>
+            <div class="font-extrabold text-[#3182F6] mt-0.5">{{ formatKRW(currentSummary.divUsedForReinvest) }}</div>
+          </div>
+          <div class="rounded-xl py-2 px-1.5" :class="currentSummary.dividendCashBucket < 0 ? 'bg-red-50' : 'bg-emerald-50'">
+            <div class="text-[10px]" :class="currentSummary.dividendCashBucket < 0 ? 'text-red-700' : 'text-emerald-700'">합계 남은 현금</div>
+            <div class="font-extrabold mt-0.5" :class="currentSummary.dividendCashBucket < 0 ? 'text-red-600' : 'text-emerald-700'">
+              {{ formatKRW(currentSummary.dividendCashBucket) }}
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- 상단 컨트롤: 순서 이동 모드 & 매도 완료 종목 보기 토글 -->
       <div class="flex items-center justify-between px-1">
         <div class="flex items-center gap-2">
@@ -663,11 +792,15 @@
         </div>
 
         <!-- 토스 스타일 상세 지표 접기/펼치기 -->
-        <div class="pt-1 border-t border-gray-100 flex items-center justify-between">
-          <span class="text-[11px] text-[#6B7684]">
-            누적 실수령 분배금 <b class="text-[#191F28]">{{ formatKRW(item.cumDividends) }}</b> (원금대비 YOC {{ item.yocCumRate.toFixed(2) }}%)
-          </span>
-          <button @click="toggleCardExpand(item.key)" class="text-xs font-bold text-[#3182F6] flex items-center gap-1">
+        <div class="pt-1 border-t border-gray-100 flex items-center justify-between gap-2">
+          <div class="text-[11px] text-[#6B7684] min-w-0">
+            <span>누적 분배금 <b class="text-[#191F28]">{{ formatKRW(item.cumDividends) }}</b></span>
+            <span v-if="item.cumDividends > 0 || item.divRemaining !== 0" class="ml-1.5 px-1.5 py-0.5 rounded font-extrabold text-[10px]"
+              :class="item.divRemaining < 0 ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'">
+              남은 {{ formatKRW(item.divRemaining) }}
+            </span>
+          </div>
+          <button @click="toggleCardExpand(item.key)" class="text-xs font-bold text-[#3182F6] flex items-center gap-1 shrink-0">
             <span>{{ expandedCards[item.key] ? '접기' : '상세보기' }}</span>
             <i class="fa-solid" :class="expandedCards[item.key] ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
           </button>
@@ -675,6 +808,26 @@
 
         <!-- 펼쳐진 상세 영역 -->
         <div v-if="expandedCards[item.key]" class="bg-[#F9FAFB] rounded-2xl p-3.5 text-xs space-y-2 border border-gray-100">
+          <!-- 종목별 분배금 잔액 요약 -->
+          <div class="bg-white rounded-xl p-2.5 border border-gray-200/70 space-y-1 text-[11px]">
+            <div class="flex justify-between">
+              <span class="text-[#6B7684]">누적 실수령 (원금대비 YOC {{ item.yocCumRate.toFixed(2) }}%)</span>
+              <span class="font-bold text-[#191F28]">{{ formatKRW(item.cumDividends) }}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[#6B7684]">• 재매수 차감 ({{ formatNumber(Math.round(item.divReinvestSharesUsed)) }}주)</span>
+              <span class="font-bold text-[#3182F6]">-{{ formatKRW(item.divReinvestUsed) }}</span>
+            </div>
+            <div v-if="item.divOtherUsed > 0" class="flex justify-between">
+              <span class="text-[#6B7684]">• 인출·이자·상환 차감</span>
+              <span class="font-bold text-[#4E5968]">-{{ formatKRW(item.divOtherUsed) }}</span>
+            </div>
+            <div class="flex justify-between pt-1 border-t border-gray-100">
+              <span class="font-bold" :class="item.divRemaining < 0 ? 'text-red-600' : 'text-emerald-700'">남은 분배금</span>
+              <span class="font-extrabold" :class="item.divRemaining < 0 ? 'text-red-600' : 'text-emerald-700'">{{ formatKRW(item.divRemaining) }}</span>
+            </div>
+          </div>
+
           <div class="grid grid-cols-2 gap-2">
             <div class="flex justify-between">
               <span class="text-[#6B7684]">내 순수 현금원금</span>
@@ -713,10 +866,11 @@
             </div>
           </div>
 
-          <div class="text-[10px] text-[#8B95A1] flex items-center justify-between pt-1">
+          <div class="text-[10px] text-[#8B95A1] flex items-center justify-between pt-1 flex-wrap gap-1">
             <span>* 일부 매도 시 현금매수·재매수 주수 비례 차감 기준 적용</span>
             <div class="flex gap-2">
-              <button @click="prefillTradeModal(item.ticker, 'REINVEST')" class="text-[#3182F6] font-bold underline">배당 재매수</button>
+              <button @click="openSpendFromTicker(item.ticker)" class="text-[#4E5968] font-bold underline">분배금 지출</button>
+              <button @click="prefillTradeModal(item.ticker, 'REINVEST', item.ticker)" class="text-[#3182F6] font-bold underline">배당 재매수</button>
               <button @click="prefillDividendModal(item.ticker)" class="text-emerald-600 font-bold underline">분배금 입력</button>
             </div>
           </div>
@@ -789,6 +943,11 @@
               <span v-else-if="tr.trade_type === 'LOAN_BUY'" class="text-amber-700 font-bold">대출금 레버리지 투입 {{ tr.loan_name ? '(' + tr.loan_name + ')' : '' }}</span>
               <span v-else-if="tr.trade_type === 'BUY'">내 순수 원금 예수금 투입</span>
               <span v-else>매도 결제대금 → 원금 예수금 입금</span>
+            </div>
+            <div v-if="tr.trade_type === 'REINVEST'" class="text-[10px] text-emerald-700 font-bold flex items-center gap-1 flex-wrap">
+              <span class="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200/70">
+                출처: {{ formatDivAllocSummary(tr, 'REINVEST') }}
+              </span>
             </div>
           </div>
 
@@ -872,9 +1031,9 @@
           <button @click="openActionModal('CASH')" class="text-xs font-bold text-[#3182F6]">+ 현금 기록</button>
         </div>
 
-        <div v-for="cf in filteredCashFlows" :key="cf.id" class="toss-card p-4 flex items-center justify-between">
-          <div class="space-y-1">
-            <div class="flex items-center gap-1.5">
+        <div v-for="cf in filteredCashFlows" :key="cf.id" class="toss-card p-4 flex items-center justify-between gap-2">
+          <div class="space-y-1 min-w-0">
+            <div class="flex items-center gap-1.5 flex-wrap">
               <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded"
                 :class="cf.fund_id === 'A' ? 'bg-[#E8F3FF] text-[#3182F6]' : 'bg-purple-100 text-purple-700'">
                 {{ fundNames[cf.fund_id] }}
@@ -885,9 +1044,18 @@
               <span class="text-xs font-bold text-[#191F28]">{{ getCashFlowLabel(cf.flow_type) }}</span>
             </div>
             <div class="text-[11px] text-[#6B7684]">{{ cf.flow_date }} · {{ cf.memo || '-' }}</div>
+            <div v-if="isDividendOutflowCash(cf)" class="flex items-center gap-1.5 flex-wrap pt-0.5">
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded"
+                :class="hasValidDivAllocations(cf) ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70' : 'bg-amber-50 text-amber-700 border border-amber-200'">
+                출처: {{ formatDivAllocSummary(cf, 'CASH') }}
+              </span>
+              <button @click="openDivAllocEditModal(cf)" class="text-[10px] font-extrabold text-[#3182F6] underline">
+                {{ hasValidDivAllocations(cf) ? '출처 수정' : '출처 지정' }}
+              </button>
+            </div>
           </div>
 
-          <div class="text-right">
+          <div class="text-right shrink-0">
             <div class="text-sm font-extrabold" :class="isCashInflow(cf.flow_type) ? 'text-emerald-600' : 'text-[#191F28]'">
               {{ isCashInflow(cf.flow_type) ? '+' : '-' }}{{ formatKRW(cf.amount) }}
             </div>
@@ -904,10 +1072,19 @@
     <section v-if="activeTab === 'reinvest'" class="space-y-3.5">
 
       <!-- 재매수 가용 재원 카드 -->
-      <div class="toss-card p-5 bg-gradient-to-br from-[#3182F6] to-[#1B64DA] text-white">
-        <div class="text-xs font-semibold text-blue-100">{{ selectedFundLabel }} 즉시 재매수 가능 분배금</div>
-        <div class="text-2xl font-extrabold mt-1">{{ formatKRW(currentSummary.dividendCashBucket) }}</div>
-        <div class="mt-2 pt-2 border-t border-white/15 flex items-center justify-between text-xs text-blue-100">
+      <div class="toss-card p-5 bg-gradient-to-br from-[#3182F6] to-[#1B64DA] text-white space-y-2.5">
+        <div>
+          <div class="text-xs font-semibold text-blue-100">{{ selectedFundLabel }} 즉시 재매수 가능 분배금</div>
+          <div class="text-2xl font-extrabold mt-1">{{ formatKRW(currentSummary.dividendCashBucket) }}</div>
+        </div>
+        <div v-if="currentSummary.tickerDivWallets.length > 0" class="flex flex-wrap gap-1.5">
+          <div v-for="w in currentSummary.tickerDivWallets" :key="'re_w_' + w.ticker"
+            class="px-2.5 py-1 rounded-xl bg-white/15 backdrop-blur-xs text-[10px] font-bold text-white flex items-center gap-1">
+            <span class="truncate max-w-[110px]">{{ shortTickerName(w.name) }}</span>
+            <span :class="w.remaining < 0 ? 'text-red-200' : 'text-emerald-200'">{{ formatKRW(w.remaining) }}</span>
+          </div>
+        </div>
+        <div class="pt-2 border-t border-white/15 flex items-center justify-between text-xs text-blue-100">
           <span>보태서 쓸 수 있는 일반 원금 예수금</span>
           <span class="font-bold text-white">{{ formatKRW(Math.max(0, currentSummary.principalCashBucket)) }}</span>
         </div>
@@ -1171,16 +1348,77 @@
           </div>
         </div>
 
-        <!-- 배당 재매수 시 부족 금액 원금 혼합 여부 안내 -->
-        <div v-if="tradeForm.trade_type === 'REINVEST'" class="bg-[#E8F3FF] p-3 rounded-xl space-y-1">
+        <!-- 배당 재매수 시 부족 금액 원금 혼합 & 분배금 출처 종목 선택 -->
+        <div v-if="tradeForm.trade_type === 'REINVEST'" class="bg-[#E8F3FF] p-3 rounded-xl space-y-2.5">
           <div class="flex justify-between font-bold text-[#1B64DA]">
             <span>선택 자금 미사용 분배금 잔액</span>
             <span>{{ formatKRW(selectedFormFundDividendCash) }}</span>
           </div>
-          <label class="flex items-center gap-1.5 text-[11px] text-[#4E5968] cursor-pointer pt-1">
+          <label class="flex items-center gap-1.5 text-[11px] text-[#4E5968] cursor-pointer">
             <input type="checkbox" v-model="tradeForm.allowMixPrincipal" class="rounded text-[#3182F6]" />
             <span>분배금이 부족할 때 부족분을 일반 원금 예수금에서 자동 보태서 혼합 매수</span>
           </label>
+
+          <!-- 어떤 종목 분배금으로 재매수했는지 체크 -->
+          <div class="pt-2 border-t border-blue-200/70 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-extrabold text-[#1B64DA]">어느 종목 분배금으로 재매수하나요?</span>
+              <div class="flex gap-1 bg-white/80 p-0.5 rounded-lg text-[10px] font-bold">
+                <button type="button" @click="tradeForm.divAllocMode = 'SINGLE'"
+                  class="px-2 py-0.5 rounded-md transition"
+                  :class="tradeForm.divAllocMode === 'SINGLE' ? 'bg-[#3182F6] text-white' : 'text-[#6B7684]'">1종목 선택</button>
+                <button type="button" @click="openDivSplitEditor(tradeForm, tradeFormDivTargetAmount, tradeFormModalWallets)"
+                  class="px-2 py-0.5 rounded-md transition"
+                  :class="tradeForm.divAllocMode === 'SPLIT' ? 'bg-[#3182F6] text-white' : 'text-[#6B7684]'">나눠서 체크</button>
+              </div>
+            </div>
+
+            <div v-if="tradeForm.divAllocMode === 'SINGLE'" class="space-y-1.5">
+              <div v-for="w in tradeFormModalWallets" :key="'tsrc_' + w.ticker"
+                @click="tradeForm.divSourceTicker = w.ticker; tradeForm.divSourceAutoFollow = false"
+                class="flex items-center justify-between px-2.5 py-2 rounded-xl border bg-white cursor-pointer transition text-[11px]"
+                :class="tradeForm.divSourceTicker === w.ticker ? 'border-[#3182F6] ring-1 ring-[#3182F6]' : 'border-blue-100'">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0"
+                    :class="tradeForm.divSourceTicker === w.ticker ? 'border-[#3182F6] bg-[#3182F6]' : 'border-gray-300'">
+                    <i v-if="tradeForm.divSourceTicker === w.ticker" class="fa-solid fa-check text-[8px] text-white"></i>
+                  </span>
+                  <span class="font-bold text-[#191F28] truncate">{{ w.name }}</span>
+                </div>
+                <span class="font-extrabold shrink-0 ml-2" :class="w.remaining < 0 ? 'text-red-600' : 'text-emerald-600'">
+                  남은 {{ formatKRW(w.remaining) }}
+                </span>
+              </div>
+              <div class="text-[10px] text-[#4E5968]">
+                차감 예정 분배금: <b>{{ formatKRW(tradeFormDivTargetAmount) }}</b> (기본값: 매수 종목 자신)
+              </div>
+            </div>
+
+            <div v-else class="space-y-2 bg-white rounded-xl p-2.5 border border-blue-100">
+              <div class="flex items-center justify-between gap-1 text-[10px]">
+                <span class="font-bold text-[#4E5968]">종목별 차감액 (합계 {{ formatKRW(tradeFormDivTargetAmount) }})</span>
+                <div class="flex gap-1">
+                  <button type="button" @click="autoFillDivSplit(tradeForm, tradeFormDivTargetAmount, tradeFormModalWallets, 'GREEDY')"
+                    class="px-1.5 py-0.5 rounded bg-blue-50 text-[#3182F6] font-bold">많은순 채움</button>
+                  <button type="button" @click="autoFillDivSplit(tradeForm, tradeFormDivTargetAmount, tradeFormModalWallets, 'RATIO')"
+                    class="px-1.5 py-0.5 rounded bg-gray-100 text-[#4E5968] font-bold">잔액비율</button>
+                </div>
+              </div>
+              <div v-for="w in tradeFormModalWallets" :key="'tsplt_' + w.ticker" class="flex items-center justify-between gap-2 text-[11px]">
+                <div class="min-w-0 flex-1">
+                  <div class="font-bold text-[#191F28] truncate">{{ w.name }}</div>
+                  <div class="text-[10px]" :class="w.remaining < 0 ? 'text-red-500' : 'text-emerald-600'">남은 {{ formatKRW(w.remaining) }}</div>
+                </div>
+                <input type="number" v-model.number="tradeForm.divSplitAmounts[w.ticker]" min="0" placeholder="0"
+                  class="w-28 px-2 py-1 rounded-lg bg-[#F2F4F6] text-right font-extrabold text-xs" />
+              </div>
+              <div class="pt-1.5 border-t border-gray-100 flex justify-between text-[10px] font-bold"
+                :class="getDivSplitDiff(tradeForm, tradeFormDivTargetAmount) === 0 ? 'text-emerald-600' : 'text-red-600'">
+                <span>배분 합계: {{ formatKRW(getDivSplitSum(tradeForm)) }}</span>
+                <span>{{ getDivSplitDiff(tradeForm, tradeFormDivTargetAmount) === 0 ? '일치 완료 ✓' : (getDivSplitDiff(tradeForm, tradeFormDivTargetAmount) > 0 ? '부족 ' + formatKRW(getDivSplitDiff(tradeForm, tradeFormDivTargetAmount)) : '초과 ' + formatKRW(-getDivSplitDiff(tradeForm, tradeFormDivTargetAmount))) }}</span>
+              </div>
+            </div>
+          </div>
         </div>
 
         <button @click="submitTradeForm()" class="w-full toss-btn-primary py-3 rounded-2xl font-extrabold text-sm">
@@ -1274,9 +1512,9 @@
         </div>
 
         <div v-if="cashForm.flow_type !== 'TRANSFER_AB'" class="grid grid-cols-2 gap-2">
-          <button @click="cashForm.fund_id = 'A'" class="py-2 rounded-xl font-bold border"
+          <button @click="setCashFormFund('A')" class="py-2 rounded-xl font-bold border"
             :class="cashForm.fund_id === 'A' ? 'border-[#3182F6] bg-[#E8F3FF] text-[#3182F6]' : 'border-gray-200 text-[#6B7684]'">{{ fundNames.A }}</button>
-          <button @click="cashForm.fund_id = 'B'" class="py-2 rounded-xl font-bold border"
+          <button @click="setCashFormFund('B')" class="py-2 rounded-xl font-bold border"
             :class="cashForm.fund_id === 'B' ? 'border-purple-600 bg-purple-50 text-purple-700' : 'border-gray-200 text-[#6B7684]'">{{ fundNames.B }}</button>
         </div>
         <div v-else class="grid grid-cols-2 gap-2">
@@ -1304,6 +1542,64 @@
         <div>
           <label class="block text-[11px] font-bold text-[#6B7684] mb-1">메모</label>
           <input type="text" v-model="cashForm.memo" placeholder="예: 11월 생활비 인출 / 초기 투자원금 입금" class="w-full px-3 py-2 rounded-xl bg-[#F2F4F6] font-bold text-sm" />
+        </div>
+
+        <!-- 분배금 외부 인출 시 어느 종목 분배금에서 뺐는지 체크 -->
+        <div v-if="cashForm.flow_type === 'WITHDRAW_DIV'" class="bg-emerald-50/70 border border-emerald-200/80 p-3 rounded-xl space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-extrabold text-emerald-800">어느 종목 분배금으로 지출하나요?</span>
+            <div class="flex gap-1 bg-white p-0.5 rounded-lg text-[10px] font-bold border border-emerald-100">
+              <button type="button" @click="cashForm.divAllocMode = 'SINGLE'"
+                class="px-2 py-0.5 rounded-md transition"
+                :class="cashForm.divAllocMode === 'SINGLE' ? 'bg-emerald-600 text-white' : 'text-[#6B7684]'">1종목 선택</button>
+              <button type="button" @click="openDivSplitEditor(cashForm, Number(cashForm.amount || 0), cashFormModalWallets)"
+                class="px-2 py-0.5 rounded-md transition"
+                :class="cashForm.divAllocMode === 'SPLIT' ? 'bg-emerald-600 text-white' : 'text-[#6B7684]'">나눠서 체크</button>
+            </div>
+          </div>
+
+          <div v-if="cashForm.divAllocMode === 'SINGLE'" class="space-y-1.5">
+            <div v-for="w in cashFormModalWallets" :key="'csrc_' + w.ticker"
+              @click="cashForm.divSourceTicker = w.ticker"
+              class="flex items-center justify-between px-2.5 py-2 rounded-xl border bg-white cursor-pointer transition text-[11px]"
+              :class="cashForm.divSourceTicker === w.ticker ? 'border-emerald-600 ring-1 ring-emerald-600' : 'border-emerald-100'">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0"
+                  :class="cashForm.divSourceTicker === w.ticker ? 'border-emerald-600 bg-emerald-600' : 'border-gray-300'">
+                  <i v-if="cashForm.divSourceTicker === w.ticker" class="fa-solid fa-check text-[8px] text-white"></i>
+                </span>
+                <span class="font-bold text-[#191F28] truncate">{{ w.name }}</span>
+              </div>
+              <span class="font-extrabold shrink-0 ml-2" :class="w.remaining < 0 ? 'text-red-600' : 'text-emerald-600'">
+                남은 {{ formatKRW(w.remaining) }}
+              </span>
+            </div>
+          </div>
+
+          <div v-else class="space-y-2 bg-white rounded-xl p-2.5 border border-emerald-100">
+            <div class="flex items-center justify-between gap-1 text-[10px]">
+              <span class="font-bold text-[#4E5968]">종목별 차감액 (합계 {{ formatKRW(cashForm.amount || 0) }})</span>
+              <div class="flex gap-1">
+                <button type="button" @click="autoFillDivSplit(cashForm, Number(cashForm.amount || 0), cashFormModalWallets, 'GREEDY')"
+                  class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold">많은순 채움</button>
+                <button type="button" @click="autoFillDivSplit(cashForm, Number(cashForm.amount || 0), cashFormModalWallets, 'RATIO')"
+                  class="px-1.5 py-0.5 rounded bg-gray-100 text-[#4E5968] font-bold">잔액비율</button>
+              </div>
+            </div>
+            <div v-for="w in cashFormModalWallets" :key="'csplt_' + w.ticker" class="flex items-center justify-between gap-2 text-[11px]">
+              <div class="min-w-0 flex-1">
+                <div class="font-bold text-[#191F28] truncate">{{ w.name }}</div>
+                <div class="text-[10px]" :class="w.remaining < 0 ? 'text-red-500' : 'text-emerald-600'">남은 {{ formatKRW(w.remaining) }}</div>
+              </div>
+              <input type="number" v-model.number="cashForm.divSplitAmounts[w.ticker]" min="0" placeholder="0"
+                class="w-28 px-2 py-1 rounded-lg bg-[#F2F4F6] text-right font-extrabold text-xs" />
+            </div>
+            <div class="pt-1.5 border-t border-gray-100 flex justify-between text-[10px] font-bold"
+              :class="getDivSplitDiff(cashForm, Number(cashForm.amount || 0)) === 0 ? 'text-emerald-600' : 'text-red-600'">
+              <span>배분 합계: {{ formatKRW(getDivSplitSum(cashForm)) }}</span>
+              <span>{{ getDivSplitDiff(cashForm, Number(cashForm.amount || 0)) === 0 ? '일치 완료 ✓' : (getDivSplitDiff(cashForm, Number(cashForm.amount || 0)) > 0 ? '부족 ' + formatKRW(getDivSplitDiff(cashForm, Number(cashForm.amount || 0))) : '초과 ' + formatKRW(-getDivSplitDiff(cashForm, Number(cashForm.amount || 0)))) }}</span>
+            </div>
+          </div>
         </div>
 
         <button @click="submitCashForm()" class="w-full toss-btn-primary py-3 rounded-2xl font-extrabold text-sm">
@@ -1412,6 +1708,44 @@
             <option value="EXTERNAL">계좌 외 외부 자금(월급 등)으로 납부 (예수금 불변)</option>
           </select>
         </div>
+        <div v-if="interestForm.source === 'DIVIDEND'" class="bg-emerald-50/70 border border-emerald-200/80 p-3 rounded-xl space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-extrabold text-emerald-800">차감할 분배금 종목</span>
+            <div class="flex gap-1 bg-white p-0.5 rounded-lg text-[10px] font-bold border border-emerald-100">
+              <button type="button" @click="interestForm.divAllocMode = 'SINGLE'" class="px-2 py-0.5 rounded-md"
+                :class="interestForm.divAllocMode === 'SINGLE' ? 'bg-emerald-600 text-white' : 'text-[#6B7684]'">1종목</button>
+              <button type="button" @click="openDivSplitEditor(interestForm, Number(interestForm.amount || 0), interestFormModalWallets)" class="px-2 py-0.5 rounded-md"
+                :class="interestForm.divAllocMode === 'SPLIT' ? 'bg-emerald-600 text-white' : 'text-[#6B7684]'">나눠서</button>
+            </div>
+          </div>
+          <div v-if="interestForm.divAllocMode === 'SINGLE'" class="space-y-1">
+            <div v-for="w in interestFormModalWallets" :key="'isrc_' + w.ticker"
+              @click="interestForm.divSourceTicker = w.ticker"
+              class="flex items-center justify-between px-2.5 py-1.5 rounded-lg border bg-white cursor-pointer text-[11px]"
+              :class="interestForm.divSourceTicker === w.ticker ? 'border-emerald-600 ring-1 ring-emerald-600' : 'border-emerald-100'">
+              <span class="font-bold text-[#191F28] truncate pr-1">{{ w.name }}</span>
+              <span class="font-extrabold shrink-0" :class="w.remaining < 0 ? 'text-red-600' : 'text-emerald-600'">{{ formatKRW(w.remaining) }}</span>
+            </div>
+          </div>
+          <div v-else class="space-y-1.5 bg-white rounded-lg p-2 border border-emerald-100">
+            <div class="flex justify-end gap-1 text-[10px]">
+              <button type="button" @click="autoFillDivSplit(interestForm, Number(interestForm.amount || 0), interestFormModalWallets, 'GREEDY')"
+                class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold">많은순 채움</button>
+              <button type="button" @click="autoFillDivSplit(interestForm, Number(interestForm.amount || 0), interestFormModalWallets, 'RATIO')"
+                class="px-1.5 py-0.5 rounded bg-gray-100 text-[#4E5968] font-bold">잔액비율</button>
+            </div>
+            <div v-for="w in interestFormModalWallets" :key="'isplt_' + w.ticker" class="flex items-center justify-between gap-2 text-[10px]">
+              <span class="font-bold text-[#191F28] truncate flex-1">{{ w.name }} <span class="text-emerald-600">({{ formatCompactKRW(w.remaining) }})</span></span>
+              <input type="number" v-model.number="interestForm.divSplitAmounts[w.ticker]" min="0" placeholder="0"
+                class="w-24 px-2 py-1 rounded bg-[#F2F4F6] text-right font-bold" />
+            </div>
+            <div class="pt-1 border-t flex justify-between text-[10px] font-bold"
+              :class="getDivSplitDiff(interestForm, Number(interestForm.amount || 0)) === 0 ? 'text-emerald-600' : 'text-red-600'">
+              <span>합계 {{ formatKRW(getDivSplitSum(interestForm)) }}</span>
+              <span>{{ getDivSplitDiff(interestForm, Number(interestForm.amount || 0)) === 0 ? '일치 ✓' : '차이 ' + formatKRW(getDivSplitDiff(interestForm, Number(interestForm.amount || 0))) }}</span>
+            </div>
+          </div>
+        </div>
         <div>
           <label class="block text-[11px] text-[#6B7684] mb-1">납부일</label>
           <input type="date" v-model="interestForm.pay_date" class="w-full px-3 py-2 rounded-xl bg-[#F2F4F6] font-bold" />
@@ -1438,6 +1772,44 @@
             <option value="DIVIDEND">계좌 내 미사용 분배금으로 상환</option>
             <option value="EXTERNAL">계좌 외 외부 현금으로 상환</option>
           </select>
+        </div>
+        <div v-if="repayForm.mode === 'REPAY' && repayForm.source === 'DIVIDEND'" class="bg-emerald-50/70 border border-emerald-200/80 p-3 rounded-xl space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-extrabold text-emerald-800">차감할 분배금 종목</span>
+            <div class="flex gap-1 bg-white p-0.5 rounded-lg text-[10px] font-bold border border-emerald-100">
+              <button type="button" @click="repayForm.divAllocMode = 'SINGLE'" class="px-2 py-0.5 rounded-md"
+                :class="repayForm.divAllocMode === 'SINGLE' ? 'bg-emerald-600 text-white' : 'text-[#6B7684]'">1종목</button>
+              <button type="button" @click="openDivSplitEditor(repayForm, Number(repayForm.amount || 0), repayFormModalWallets)" class="px-2 py-0.5 rounded-md"
+                :class="repayForm.divAllocMode === 'SPLIT' ? 'bg-emerald-600 text-white' : 'text-[#6B7684]'">나눠서</button>
+            </div>
+          </div>
+          <div v-if="repayForm.divAllocMode === 'SINGLE'" class="space-y-1">
+            <div v-for="w in repayFormModalWallets" :key="'rsrc_' + w.ticker"
+              @click="repayForm.divSourceTicker = w.ticker"
+              class="flex items-center justify-between px-2.5 py-1.5 rounded-lg border bg-white cursor-pointer text-[11px]"
+              :class="repayForm.divSourceTicker === w.ticker ? 'border-emerald-600 ring-1 ring-emerald-600' : 'border-emerald-100'">
+              <span class="font-bold text-[#191F28] truncate pr-1">{{ w.name }}</span>
+              <span class="font-extrabold shrink-0" :class="w.remaining < 0 ? 'text-red-600' : 'text-emerald-600'">{{ formatKRW(w.remaining) }}</span>
+            </div>
+          </div>
+          <div v-else class="space-y-1.5 bg-white rounded-lg p-2 border border-emerald-100">
+            <div class="flex justify-end gap-1 text-[10px]">
+              <button type="button" @click="autoFillDivSplit(repayForm, Number(repayForm.amount || 0), repayFormModalWallets, 'GREEDY')"
+                class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold">많은순 채움</button>
+              <button type="button" @click="autoFillDivSplit(repayForm, Number(repayForm.amount || 0), repayFormModalWallets, 'RATIO')"
+                class="px-1.5 py-0.5 rounded bg-gray-100 text-[#4E5968] font-bold">잔액비율</button>
+            </div>
+            <div v-for="w in repayFormModalWallets" :key="'rsplt_' + w.ticker" class="flex items-center justify-between gap-2 text-[10px]">
+              <span class="font-bold text-[#191F28] truncate flex-1">{{ w.name }} <span class="text-emerald-600">({{ formatCompactKRW(w.remaining) }})</span></span>
+              <input type="number" v-model.number="repayForm.divSplitAmounts[w.ticker]" min="0" placeholder="0"
+                class="w-24 px-2 py-1 rounded bg-[#F2F4F6] text-right font-bold" />
+            </div>
+            <div class="pt-1 border-t flex justify-between text-[10px] font-bold"
+              :class="getDivSplitDiff(repayForm, Number(repayForm.amount || 0)) === 0 ? 'text-emerald-600' : 'text-red-600'">
+              <span>합계 {{ formatKRW(getDivSplitSum(repayForm)) }}</span>
+              <span>{{ getDivSplitDiff(repayForm, Number(repayForm.amount || 0)) === 0 ? '일치 ✓' : '차이 ' + formatKRW(getDivSplitDiff(repayForm, Number(repayForm.amount || 0))) }}</span>
+            </div>
+          </div>
         </div>
         <button @click="submitLoanBalanceChange()" class="w-full toss-btn-primary py-2.5 rounded-2xl font-extrabold text-xs">원금 잔액 반영</button>
       </div>
@@ -1640,6 +2012,69 @@
     </div>
   </div>
 
+  <!-- ==========================================
+       모달 7: 기존 현금 지출(인출·이자·상환) 분배금 출처 종목 지정/수정 모달
+  =========================================== -->
+  <div v-if="showDivAllocModal && divAllocEditForm.cashFlowId" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl p-5 space-y-3.5 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-extrabold text-[#191F28]">분배금 출처 종목 지정 / 수정</h3>
+        <button @click="showDivAllocModal = false" class="text-gray-400"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="bg-[#F9FAFB] rounded-2xl p-3 text-xs border border-gray-100 space-y-1">
+        <div class="font-bold text-[#191F28]">{{ divAllocEditForm.label }} ({{ fundNames[divAllocEditForm.fund_id] }})</div>
+        <div class="text-[11px] text-[#6B7684]">{{ divAllocEditForm.date }} · {{ divAllocEditForm.memo || '-' }}</div>
+        <div class="text-sm font-extrabold text-emerald-700">총 지출액: {{ formatKRW(divAllocEditForm.amount) }}</div>
+      </div>
+
+      <div class="flex gap-1 bg-gray-100 p-1 rounded-xl text-xs font-bold">
+        <button type="button" @click="divAllocEditForm.divAllocMode = 'SINGLE'" class="flex-1 py-1.5 rounded-lg"
+          :class="divAllocEditForm.divAllocMode === 'SINGLE' ? 'bg-white text-[#191F28] shadow-xs' : 'text-[#6B7684]'">1종목 선택</button>
+        <button type="button" @click="openDivSplitEditor(divAllocEditForm, divAllocEditForm.amount, divAllocEditModalWallets)" class="flex-1 py-1.5 rounded-lg"
+          :class="divAllocEditForm.divAllocMode === 'SPLIT' ? 'bg-white text-[#191F28] shadow-xs' : 'text-[#6B7684]'">나눠서 체크</button>
+      </div>
+
+      <div v-if="divAllocEditForm.divAllocMode === 'SINGLE'" class="space-y-1.5 text-xs">
+        <div v-for="w in divAllocEditModalWallets" :key="'esrc_' + w.ticker"
+          @click="divAllocEditForm.divSourceTicker = w.ticker"
+          class="flex items-center justify-between px-3 py-2.5 rounded-xl border bg-white cursor-pointer"
+          :class="divAllocEditForm.divSourceTicker === w.ticker ? 'border-emerald-600 ring-1 ring-emerald-600 bg-emerald-50/40' : 'border-gray-200'">
+          <span class="font-bold text-[#191F28] truncate pr-2">{{ w.name }}</span>
+          <span class="font-extrabold shrink-0" :class="w.remaining < 0 ? 'text-red-600' : 'text-emerald-600'">{{ formatKRW(w.remaining) }}</span>
+        </div>
+      </div>
+      <div v-else class="space-y-2 text-xs bg-[#F9FAFB] rounded-xl p-3 border border-gray-200">
+        <div class="flex items-center justify-between text-[10px]">
+          <span class="font-bold text-[#4E5968]">종목별 차감 금액</span>
+          <div class="flex gap-1">
+            <button type="button" @click="autoFillDivSplit(divAllocEditForm, divAllocEditForm.amount, divAllocEditModalWallets, 'GREEDY')"
+              class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold">많은순 채움</button>
+            <button type="button" @click="autoFillDivSplit(divAllocEditForm, divAllocEditForm.amount, divAllocEditModalWallets, 'RATIO')"
+              class="px-2 py-0.5 rounded bg-gray-200 text-[#4E5968] font-bold">잔액비율</button>
+          </div>
+        </div>
+        <div v-for="w in divAllocEditModalWallets" :key="'esplt_' + w.ticker" class="flex items-center justify-between gap-2">
+          <div class="min-w-0 flex-1">
+            <div class="font-bold text-[#191F28] truncate">{{ w.name }}</div>
+            <div class="text-[10px]" :class="w.remaining < 0 ? 'text-red-500' : 'text-emerald-600'">남은 {{ formatKRW(w.remaining) }}</div>
+          </div>
+          <input type="number" v-model.number="divAllocEditForm.divSplitAmounts[w.ticker]" min="0" placeholder="0"
+            class="w-28 px-2 py-1 rounded-lg bg-white border text-right font-extrabold" />
+        </div>
+        <div class="pt-1.5 border-t flex justify-between text-[11px] font-bold"
+          :class="getDivSplitDiff(divAllocEditForm, divAllocEditForm.amount) === 0 ? 'text-emerald-600' : 'text-red-600'">
+          <span>합계 {{ formatKRW(getDivSplitSum(divAllocEditForm)) }}</span>
+          <span>{{ getDivSplitDiff(divAllocEditForm, divAllocEditForm.amount) === 0 ? '일치 ✓' : (getDivSplitDiff(divAllocEditForm, divAllocEditForm.amount) > 0 ? '부족 ' + formatKRW(getDivSplitDiff(divAllocEditForm, divAllocEditForm.amount)) : '초과 ' + formatKRW(-getDivSplitDiff(divAllocEditForm, divAllocEditForm.amount))) }}</span>
+        </div>
+      </div>
+
+      <div class="flex gap-2">
+        <button type="button" @click="saveDivAllocEdit(false)" class="flex-1 toss-btn-primary py-2.5 rounded-2xl text-xs font-extrabold">저장하기</button>
+        <button type="button" @click="saveDivAllocEdit(true)" class="px-3 py-2.5 rounded-2xl bg-gray-100 text-[#4E5968] text-xs font-bold">미지정 해제</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 토스트 알림 -->
   <div v-if="toastMessage" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-gray-900/95 text-white px-4 py-2.5 rounded-2xl text-xs font-bold shadow-lg flex items-center gap-2">
     <i class="fa-solid fa-circle-check text-emerald-400"></i>
@@ -1705,11 +2140,12 @@ ALTER TABLE daily_prices ADD COLUMN IF NOT EXISTS open_price numeric DEFAULT 0;
 ALTER TABLE daily_prices ADD COLUMN IF NOT EXISTS noon_price numeric DEFAULT 0;
 ALTER TABLE daily_prices ADD COLUMN IF NOT EXISTS price_slot text DEFAULT 'CLOSE';
 
--- 2. 매매 원장(transactions)에 자금 구분(fund_id), 수수료(fee), 혼합매수 원금(principal_mixed_amount) 추가
+-- 2. 매매 원장(transactions)에 자금 구분(fund_id), 수수료(fee), 혼합매수 원금(principal_mixed_amount), 분배금출처(div_allocations) 추가
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS fund_id text DEFAULT 'A';
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS fee numeric DEFAULT 0;
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS principal_mixed_amount numeric DEFAULT 0;
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS loan_name text DEFAULT '';
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS div_allocations jsonb DEFAULT '[]'::jsonb;
 -- trade_type 값으로 'BUY'(내원금), 'LOAN_BUY'(대출매수), 'REINVEST'(배당재매수), 'SELL'(매도) 사용
 
 -- 3. 분배금 원장(dividends)에 자금 구분(fund_id), 단계(stage), 세전금액(gross_amount), 세금(tax_amount), 확정기준일(record_date) 추가
@@ -1728,8 +2164,10 @@ CREATE TABLE IF NOT EXISTS cash_ledger (
   amount numeric NOT NULL DEFAULT 0,
   flow_date date NOT NULL,
   memo text,
+  div_allocations jsonb DEFAULT '[]'::jsonb,
   created_at timestamptz DEFAULT now()
 );
+ALTER TABLE cash_ledger ADD COLUMN IF NOT EXISTS div_allocations jsonb DEFAULT '[]'::jsonb;
 
 -- 5. 대출 원장(loans) 신규 테이블 생성
 CREATE TABLE IF NOT EXISTS loans (
@@ -1838,6 +2276,7 @@ createApp({
       showReconcileModal: false,
       reconcileActualCash: null,
       showGoalModal: false,
+      showDivAllocModal: false,
       goalEditValue: 600000,
       fundNameEditA: '',
       fundNameEditB: '',
@@ -1868,7 +2307,11 @@ createApp({
         fee: 0,
         loan_name: '증권담보대출',
         trade_date: todayStr,
-        allowMixPrincipal: true
+        allowMixPrincipal: true,
+        divAllocMode: 'SINGLE',
+        divSourceTicker: '498400',
+        divSourceAutoFollow: true,
+        divSplitAmounts: {}
       },
       divForm: {
         editingId: null,
@@ -1888,7 +2331,10 @@ createApp({
         transferDir: 'A_TO_B',
         amount: 1000000,
         flow_date: todayStr,
-        memo: ''
+        memo: '',
+        divAllocMode: 'SINGLE',
+        divSourceTicker: '',
+        divSplitAmounts: {}
       },
       priceEditForm: {
         ticker: '',
@@ -1913,13 +2359,30 @@ createApp({
         fund_id: 'B',
         amount: 0,
         source: 'DIVIDEND',
-        pay_date: todayStr
+        pay_date: todayStr,
+        divAllocMode: 'SINGLE',
+        divSourceTicker: '',
+        divSplitAmounts: {}
       },
       repayForm: {
         loan_id: null,
         mode: 'REPAY',
         amount: 1000000,
-        source: 'PRINCIPAL'
+        source: 'PRINCIPAL',
+        divAllocMode: 'SINGLE',
+        divSourceTicker: '',
+        divSplitAmounts: {}
+      },
+      divAllocEditForm: {
+        cashFlowId: null,
+        fund_id: 'A',
+        label: '',
+        date: '',
+        memo: '',
+        amount: 0,
+        divAllocMode: 'SINGLE',
+        divSourceTicker: '',
+        divSplitAmounts: {}
       },
 
       // 핵심 원장 데이터 (초기 샘플 데이터 포함 — 자금 A·B 동일 종목 보유 및 대출·재매수 실례)
@@ -2179,6 +2642,25 @@ createApp({
 
         const totalCash = principalCashBucket + dividendCashBucket;
 
+        // 2-B) 종목별 분배금 지갑(수령 / 재매수 / 인출·이자·상환 / 남은 현금) 계산
+        const walletData = this.computeTickerDivWallets(targetFund);
+        const tickerDivWallets = walletData.wallets;
+        const walletByTicker = {};
+        tickerDivWallets.forEach(w => { walletByTicker[w.ticker] = w; });
+
+        // 각 종목 카드에 지갑 지표 연결
+        Object.values(holdingsMap).forEach(pos => {
+          const w = walletByTicker[pos.ticker];
+          pos.divReinvestUsed = w ? w.reinvestUsed : 0;
+          pos.divReinvestSharesUsed = w ? w.reinvestShares : 0;
+          pos.divWithdrawUsed = w ? w.withdrawUsed : 0;
+          pos.divInterestUsed = w ? w.interestUsed : 0;
+          pos.divLoanRepayUsed = w ? w.loanRepayUsed : 0;
+          pos.divOtherUsed = w ? w.otherUsed : 0;
+          pos.divTotalUsed = w ? w.totalUsed : 0;
+          pos.divRemaining = w ? w.remaining : pos.cumDividends;
+        });
+
         // 3) 대출 잔액 및 월 예상 이자
         const loanBalance = loanList.reduce((s, l) => s + Number(l.principal_balance || 0), 0);
         const monthlyExpectedInterest = loanList.reduce((s, l) => s + Math.round(Number(l.principal_balance || 0) * (Number(l.interest_rate || 0) / 100) / 12), 0);
@@ -2240,6 +2722,9 @@ createApp({
           divUsedForInterest,
           divWithdrawnExternal,
           divUsedForLoanRepay,
+          tickerDivWallets,
+          unassignedDivUsed: walletData.unassignedUsed,
+          unassignedDivBreakdown: walletData.unassignedBreakdown,
           thisMonthReceivedDiv,
           thisMonthExpectedDiv,
           thisMonthPaidInterest,
@@ -2500,6 +2985,42 @@ createApp({
       return this.fundSummaries.A.dividendCashBucket;
     },
 
+    tradeFormDivTargetAmount() {
+      const shares = this.tradeForm.allocMode === 'SPLIT'
+        ? (Number(this.tradeForm.splitSharesA || 0) + Number(this.tradeForm.splitSharesB || 0))
+        : Number(this.tradeForm.shares || 0);
+      const totalCost = shares * Number(this.tradeForm.price || 0) + Number(this.tradeForm.fee || 0);
+      if (this.tradeForm.trade_type !== 'REINVEST') return 0;
+      const avail = Math.max(0, this.selectedFormFundDividendCash);
+      if (this.tradeForm.allowMixPrincipal && totalCost > avail) {
+        return Math.round(avail);
+      }
+      return Math.round(totalCost);
+    },
+
+    tradeFormModalWallets() {
+      const fId = this.tradeForm.allocMode === 'SPLIT' ? 'ALL' : (this.tradeForm.allocMode === 'B' ? 'B' : 'A');
+      return this.getModalDivWallets(fId, this.tradeForm.editingId, null, this.tradeForm.ticker);
+    },
+
+    cashFormModalWallets() {
+      return this.getModalDivWallets(this.cashForm.fund_id === 'B' ? 'B' : 'A', null, null);
+    },
+
+    interestFormModalWallets() {
+      return this.getModalDivWallets(this.interestForm.fund_id === 'B' ? 'B' : 'A', null, null);
+    },
+
+    repayFormModalWallets() {
+      const ln = this.loans.find(l => l.id === this.repayForm.loan_id);
+      const fId = ln ? ln.fund_id : (this.selectedFund === 'B' ? 'B' : 'A');
+      return this.getModalDivWallets(fId, null, null);
+    },
+
+    divAllocEditModalWallets() {
+      return this.getModalDivWallets(this.divAllocEditForm.fund_id === 'B' ? 'B' : 'A', null, this.divAllocEditForm.cashFlowId);
+    },
+
     importPreviewNewCount() {
       return this.importPreviewRows.filter(r => !r.isDuplicate).length;
     },
@@ -2580,8 +3101,8 @@ createApp({
         { id: 1700000201, fund_id: 'A', flow_type: 'DEPOSIT', bucket: 'PRINCIPAL', amount: 10000000, flow_date: '2026-08-05', memo: '자금 A 최초 투자원금 입금' },
         { id: 1700000202, fund_id: 'B', flow_type: 'DEPOSIT', bucket: 'PRINCIPAL', amount: 3000000, flow_date: '2026-09-01', memo: '자금 B 자기자본 시드 입금' },
         { id: 1700000203, fund_id: 'B', flow_type: 'LOAN_IN', bucket: 'PRINCIPAL', amount: 5000000, flow_date: '2026-09-01', memo: '자금 B 증권담보대출 실행금 입금' },
-        { id: 1700000204, fund_id: 'B', flow_type: 'INTEREST_PAY', bucket: 'DIVIDEND', amount: 22500, flow_date: '2026-10-15', memo: '10월 담보대출 이자 (분배금으로 납부)' },
-        { id: 1700000205, fund_id: 'B', flow_type: 'INTEREST_PAY', bucket: 'DIVIDEND', amount: 22500, flow_date: '2026-11-10', memo: '11월 담보대출 이자 (분배금으로 납부)' }
+        { id: 1700000204, fund_id: 'B', flow_type: 'INTEREST_PAY', bucket: 'DIVIDEND', amount: 22500, flow_date: '2026-10-15', memo: '10월 담보대출 이자 (분배금으로 납부)', div_allocations: [{ ticker: '472150', amount: 22500 }] },
+        { id: 1700000205, fund_id: 'B', flow_type: 'INTEREST_PAY', bucket: 'DIVIDEND', amount: 22500, flow_date: '2026-11-10', memo: '11월 담보대출 이자 (분배금으로 납부)', div_allocations: [{ ticker: '472150', amount: 22500 }] }
       ];
     },
     getInitialLoans() {
@@ -2812,6 +3333,386 @@ createApp({
       return found ? found.name : tk;
     },
 
+    shortTickerName(name) {
+      if (!name) return '';
+      return String(name)
+        .replace(/^KIWOOM\s*/i, '키움 ')
+        .replace(/커버드콜액티브/g, '')
+        .replace(/타겟위클리커버드콜/g, '위클리')
+        .replace(/타겟데일리커버드콜/g, '데일리')
+        .replace(/커버드콜/g, '')
+        .trim();
+    },
+
+    // ===== 종목별 분배금 지갑 & 출처 배분 엔진 =====
+    isDividendOutflowCash(cf) {
+      if (!cf) return false;
+      return cf.bucket === 'DIVIDEND' && ['WITHDRAW_DIV', 'INTEREST_PAY', 'LOAN_REPAY'].includes(cf.flow_type);
+    },
+
+    hasValidDivAllocations(record) {
+      return !!(record && Array.isArray(record.div_allocations) && record.div_allocations.some(a => a && a.ticker && a.ticker !== '__UNASSIGNED__' && Number(a.amount) > 0));
+    },
+
+    normalizeDivAllocations(list) {
+      if (!Array.isArray(list)) return [];
+      const merged = new Map();
+      list.forEach(item => {
+        if (!item || !item.ticker) return;
+        const amt = Math.round(Number(item.amount || 0));
+        if (amt <= 0) return;
+        const tk = this.normalizeTicker(item.ticker);
+        merged.set(tk, (merged.get(tk) || 0) + amt);
+      });
+      return Array.from(merged.entries()).map(([ticker, amount]) => ({ ticker, amount }));
+    },
+
+    // 레거시 호환: 과거 REINVEST는 매수 종목 자기 자신 분배금에서 자동 차감, 과거 현금지출은 미지정(공통) 처리
+    getEffectiveDivAllocations(record, kind, totalDivAmount) {
+      const targetAmt = Math.max(0, Math.round(Number(totalDivAmount || 0)));
+      if (targetAmt <= 0) return [];
+      const explicit = this.normalizeDivAllocations(record && record.div_allocations);
+      if (explicit.length > 0) {
+        const sumExp = explicit.reduce((s, a) => s + a.amount, 0);
+        if (sumExp === targetAmt) return explicit;
+        // 금액이 수정되었거나 차이가 있는 경우 비율 맞춰 보정 (1원 단수 오차는 첫 항목에 보정)
+        if (sumExp > 0) {
+          let running = 0;
+          return explicit.map((a, idx) => {
+            if (idx === explicit.length - 1) return { ticker: a.ticker, amount: Math.max(0, targetAmt - running) };
+            const part = Math.round(targetAmt * (a.amount / sumExp));
+            running += part;
+            return { ticker: a.ticker, amount: part };
+          }).filter(a => a.amount > 0);
+        }
+      }
+      if (kind === 'REINVEST' && record && record.ticker) {
+        return [{ ticker: this.normalizeTicker(record.ticker), amount: targetAmt }];
+      }
+      return [{ ticker: '__UNASSIGNED__', amount: targetAmt }];
+    },
+
+    computeTickerDivWallets(targetFund, opts) {
+      const isAll = targetFund === 'ALL';
+      const excludeTxId = opts && opts.excludeTxId ? opts.excludeTxId : null;
+      const excludeCfId = opts && opts.excludeCfId ? opts.excludeCfId : null;
+      const includeTicker = opts && opts.includeTicker ? this.normalizeTicker(opts.includeTicker) : '';
+
+      const walletMap = new Map();
+      const ensure = (tk) => {
+        const norm = this.normalizeTicker(tk);
+        if (!walletMap.has(norm)) {
+          walletMap.set(norm, {
+            ticker: norm,
+            name: this.getTickerName(norm),
+            received: 0,
+            reinvestUsed: 0,
+            reinvestShares: 0,
+            withdrawUsed: 0,
+            interestUsed: 0,
+            loanRepayUsed: 0,
+            otherUsed: 0,
+            totalUsed: 0,
+            remaining: 0,
+            reinvestPct: 0,
+            interestPct: 0,
+            withdrawPct: 0,
+            remainingPct: 0
+          });
+        }
+        return walletMap.get(norm);
+      };
+
+      // 1) 실수령 분배금 입금 합산
+      this.dividends
+        .filter(d => (isAll || d.fund_id === targetFund) && d.stage === 'RECEIVED')
+        .forEach(d => {
+          const w = ensure(d.ticker);
+          w.received += Math.round(Number(d.total_received || 0));
+        });
+
+      let unassignedWithdraw = 0;
+      let unassignedInterest = 0;
+      let unassignedLoanRepay = 0;
+      let unassignedReinvest = 0;
+
+      // 2) 분배금 재매수(REINVEST) 차감
+      this.transactions
+        .filter(t => (isAll || t.fund_id === targetFund) && t.trade_type === 'REINVEST' && t.id !== excludeTxId)
+        .forEach(tr => {
+          const totalCost = tr.shares * tr.price + (tr.fee || 0);
+          const mixedPrin = Number(tr.principal_mixed_amount || 0);
+          const divUsed = Math.max(0, Math.round(totalCost - mixedPrin));
+          if (divUsed <= 0) return;
+          const divFundedShares = totalCost > 0 ? tr.shares * (divUsed / totalCost) : 0;
+          const allocs = this.getEffectiveDivAllocations(tr, 'REINVEST', divUsed);
+          allocs.forEach(a => {
+            const sharePart = divUsed > 0 ? divFundedShares * (a.amount / divUsed) : 0;
+            if (a.ticker === '__UNASSIGNED__') {
+              unassignedReinvest += a.amount;
+            } else {
+              const w = ensure(a.ticker);
+              w.reinvestUsed += a.amount;
+              w.reinvestShares += sharePart;
+            }
+          });
+        });
+
+      // 3) 현금 지출(생활비 인출 / 이자 납부 / 대출 상환) 차감
+      this.cashFlows
+        .filter(c => (isAll || c.fund_id === targetFund) && this.isDividendOutflowCash(c) && c.id !== excludeCfId)
+        .forEach(cf => {
+          const amt = Math.round(Number(cf.amount || 0));
+          if (amt <= 0) return;
+          const allocs = this.getEffectiveDivAllocations(cf, 'CASH', amt);
+          allocs.forEach(a => {
+            if (a.ticker === '__UNASSIGNED__') {
+              if (cf.flow_type === 'WITHDRAW_DIV') unassignedWithdraw += a.amount;
+              else if (cf.flow_type === 'INTEREST_PAY') unassignedInterest += a.amount;
+              else if (cf.flow_type === 'LOAN_REPAY') unassignedLoanRepay += a.amount;
+            } else {
+              const w = ensure(a.ticker);
+              if (cf.flow_type === 'WITHDRAW_DIV') w.withdrawUsed += a.amount;
+              else if (cf.flow_type === 'INTEREST_PAY') w.interestUsed += a.amount;
+              else if (cf.flow_type === 'LOAN_REPAY') w.loanRepayUsed += a.amount;
+            }
+          });
+        });
+
+      // 모달 선택용으로 현재 지정 티커가 지갑에 없어도 표시
+      if (includeTicker && !walletMap.has(includeTicker)) {
+        ensure(includeTicker);
+      }
+
+      const wallets = Array.from(walletMap.values()).map(w => {
+        w.otherUsed = w.withdrawUsed + w.interestUsed + w.loanRepayUsed;
+        w.totalUsed = w.reinvestUsed + w.otherUsed;
+        w.remaining = w.received - w.totalUsed;
+        if (w.received > 0) {
+          w.reinvestPct = Math.min(100, Math.max(0, (w.reinvestUsed / w.received) * 100));
+          w.interestPct = Math.min(100, Math.max(0, (w.interestUsed / w.received) * 100));
+          w.withdrawPct = Math.min(100, Math.max(0, ((w.withdrawUsed + w.loanRepayUsed) / w.received) * 100));
+          w.remainingPct = Math.min(100, Math.max(0, (Math.max(0, w.remaining) / w.received) * 100));
+        }
+        return w;
+      });
+
+      // 정렬: 보유종목 순서(holdingsOrder) -> 누적 수령액 높은 순
+      wallets.sort((a, b) => {
+        const idxA = this.holdingsOrder.indexOf(a.ticker);
+        const idxB = this.holdingsOrder.indexOf(b.ticker);
+        const ordA = idxA === -1 ? 999 : idxA;
+        const ordB = idxB === -1 ? 999 : idxB;
+        if (ordA !== ordB) return ordA - ordB;
+        return b.received - a.received;
+      });
+
+      const unassignedUsed = unassignedReinvest + unassignedWithdraw + unassignedInterest + unassignedLoanRepay;
+      return {
+        wallets,
+        unassignedUsed,
+        unassignedBreakdown: {
+          reinvest: unassignedReinvest,
+          withdraw: unassignedWithdraw,
+          interest: unassignedInterest,
+          loanRepay: unassignedLoanRepay
+        }
+      };
+    },
+
+    getModalDivWallets(fundId, excludeTxId, excludeCfId, includeTicker) {
+      return this.computeTickerDivWallets(fundId, { excludeTxId, excludeCfId, includeTicker }).wallets;
+    },
+
+    pickDefaultDivSourceTicker(wallets, preferredTicker) {
+      if (preferredTicker && wallets.some(w => w.ticker === preferredTicker)) return preferredTicker;
+      if (!wallets || wallets.length === 0) return '';
+      const sorted = wallets.slice().sort((a, b) => b.remaining - a.remaining);
+      return sorted[0].ticker;
+    },
+
+    formatDivAllocSummary(record, kind) {
+      if (!record) return '미지정';
+      let amt = 0;
+      if (kind === 'REINVEST') {
+        amt = Math.max(0, Math.round(record.shares * record.price + (record.fee || 0) - Number(record.principal_mixed_amount || 0)));
+      } else {
+        amt = Math.round(Number(record.amount || 0));
+      }
+      const allocs = this.getEffectiveDivAllocations(record, kind, amt);
+      if (allocs.length === 0) return '미지정';
+      if (allocs.length === 1) {
+        if (allocs[0].ticker === '__UNASSIGNED__') return '미지정(공통)';
+        return `${this.shortTickerName(this.getTickerName(allocs[0].ticker))} 분배금`;
+      }
+      return allocs.map(a => {
+        const nm = a.ticker === '__UNASSIGNED__' ? '미지정' : this.shortTickerName(this.getTickerName(a.ticker));
+        return `${nm} ${this.formatCompactKRW(a.amount)}`;
+      }).join(' + ');
+    },
+
+    openDivSplitEditor(form, targetAmount, wallets) {
+      form.divAllocMode = 'SPLIT';
+      const next = {};
+      (wallets || []).forEach(w => {
+        next[w.ticker] = Number((form.divSplitAmounts && form.divSplitAmounts[w.ticker]) || 0);
+      });
+      const currentSum = Object.values(next).reduce((s, v) => s + Math.max(0, Math.round(Number(v || 0))), 0);
+      if (currentSum === 0 && targetAmount > 0 && wallets && wallets.length > 0) {
+        const src = form.divSourceTicker && next.hasOwnProperty(form.divSourceTicker) ? form.divSourceTicker : wallets[0].ticker;
+        next[src] = Math.round(targetAmount);
+      }
+      form.divSplitAmounts = next;
+    },
+
+    autoFillDivSplit(form, targetAmount, wallets, mode) {
+      const target = Math.max(0, Math.round(Number(targetAmount || 0)));
+      const next = {};
+      (wallets || []).forEach(w => { next[w.ticker] = 0; });
+      if (target <= 0 || !wallets || wallets.length === 0) {
+        form.divSplitAmounts = next;
+        return;
+      }
+
+      if (mode === 'GREEDY') {
+        const sorted = wallets.slice().sort((a, b) => b.remaining - a.remaining);
+        let left = target;
+        sorted.forEach(w => {
+          if (left <= 0) return;
+          const avail = Math.max(0, Math.round(w.remaining));
+          if (avail <= 0) return;
+          const take = Math.min(avail, left);
+          next[w.ticker] = take;
+          left -= take;
+        });
+        if (left > 0) {
+          // 모든 지갑 잔액이 모자라면 잔액이 가장 많은 종목에 부족분 가산
+          next[sorted[0].ticker] = (next[sorted[0].ticker] || 0) + left;
+        }
+      } else if (mode === 'RATIO') {
+        const positives = wallets.filter(w => w.remaining > 0);
+        const totalPos = positives.reduce((s, w) => s + w.remaining, 0);
+        if (totalPos <= 0) {
+          next[wallets[0].ticker] = target;
+        } else {
+          let running = 0;
+          let maxW = positives[0];
+          positives.forEach(w => { if (w.remaining > maxW.remaining) maxW = w; });
+          positives.forEach(w => {
+            const share = Math.round(target * (w.remaining / totalPos));
+            next[w.ticker] = share;
+            running += share;
+          });
+          next[maxW.ticker] = Math.max(0, (next[maxW.ticker] || 0) + (target - running));
+        }
+      }
+      form.divSplitAmounts = next;
+    },
+
+    getDivSplitSum(form) {
+      if (!form || !form.divSplitAmounts) return 0;
+      return Object.values(form.divSplitAmounts).reduce((s, v) => s + Math.max(0, Math.round(Number(v || 0))), 0);
+    },
+
+    getDivSplitDiff(form, targetAmount) {
+      return Math.round(Number(targetAmount || 0)) - this.getDivSplitSum(form);
+    },
+
+    buildDivAllocationsFromForm(form, targetAmount, wallets, fallbackTicker) {
+      const target = Math.max(0, Math.round(Number(targetAmount || 0)));
+      if (target <= 0) return { ok: true, allocations: [] };
+      if (form.divAllocMode === 'SPLIT') {
+        const allocs = this.normalizeDivAllocations(
+          Object.entries(form.divSplitAmounts || {}).map(([ticker, amount]) => ({ ticker, amount }))
+        );
+        const sum = allocs.reduce((s, a) => s + a.amount, 0);
+        if (sum !== target) {
+          this.showToast(`종목별 차감 합계(${this.formatKRW(sum)})를 총 금액(${this.formatKRW(target)})에 맞춰 주세요.`);
+          return { ok: false, allocations: [] };
+        }
+        return { ok: true, allocations: allocs };
+      }
+      const chosen = form.divSourceTicker || this.pickDefaultDivSourceTicker(wallets, fallbackTicker);
+      if (!chosen) return { ok: true, allocations: [] };
+      return { ok: true, allocations: [{ ticker: chosen, amount: target }] };
+    },
+
+    splitDivAllocationsProportionally(allocs, partAmt, totalAmt) {
+      if (!Array.isArray(allocs) || allocs.length === 0 || partAmt <= 0 || totalAmt <= 0) return [];
+      let running = 0;
+      return allocs.map((a, idx) => {
+        if (idx === allocs.length - 1) return { ticker: a.ticker, amount: Math.max(0, partAmt - running) };
+        const amt = Math.round(partAmt * (a.amount / totalAmt));
+        running += amt;
+        return { ticker: a.ticker, amount: amt };
+      }).filter(a => a.amount > 0);
+    },
+
+    openSpendFromTicker(ticker) {
+      const preferredFund = (this.selectedFund === 'A' || this.selectedFund === 'B')
+        ? this.selectedFund
+        : (this.fundSummaries.A.tickerDivWallets.some(w => w.ticker === ticker) ? 'A' : 'B');
+      this.openActionModal('CASH', {
+        flow_type: 'WITHDRAW_DIV',
+        fund_id: preferredFund,
+        divSourceTicker: ticker
+      });
+    },
+
+    setCashFormFund(fId) {
+      this.cashForm.fund_id = fId;
+      const wallets = this.getModalDivWallets(fId === 'B' ? 'B' : 'A', null, null);
+      this.cashForm.divSourceTicker = this.pickDefaultDivSourceTicker(wallets, this.cashForm.divSourceTicker);
+      if (this.cashForm.divAllocMode === 'SPLIT') {
+        const next = {};
+        wallets.forEach(w => { next[w.ticker] = Number((this.cashForm.divSplitAmounts && this.cashForm.divSplitAmounts[w.ticker]) || 0); });
+        this.cashForm.divSplitAmounts = next;
+      }
+    },
+
+    openDivAllocEditModal(cf) {
+      const wallets = this.getModalDivWallets(cf.fund_id === 'B' ? 'B' : 'A', null, cf.id);
+      const explicit = this.normalizeDivAllocations(cf.div_allocations);
+      const splitAmounts = {};
+      wallets.forEach(w => { splitAmounts[w.ticker] = 0; });
+      explicit.forEach(a => { splitAmounts[a.ticker] = a.amount; });
+
+      const isSplit = explicit.length > 1;
+      const singleTk = explicit.length === 1 ? explicit[0].ticker : this.pickDefaultDivSourceTicker(wallets, '');
+      this.divAllocEditForm = {
+        cashFlowId: cf.id,
+        fund_id: cf.fund_id,
+        label: this.getCashFlowLabel(cf.flow_type),
+        date: cf.flow_date,
+        memo: cf.memo || '',
+        amount: Math.round(Number(cf.amount || 0)),
+        divAllocMode: isSplit ? 'SPLIT' : 'SINGLE',
+        divSourceTicker: singleTk,
+        divSplitAmounts: splitAmounts
+      };
+      this.showDivAllocModal = true;
+    },
+
+    saveDivAllocEdit(clearToUnassigned) {
+      const cf = this.cashFlows.find(c => c.id === this.divAllocEditForm.cashFlowId);
+      if (!cf) return;
+      if (clearToUnassigned) {
+        cf.div_allocations = [];
+      } else {
+        const res = this.buildDivAllocationsFromForm(
+          this.divAllocEditForm,
+          this.divAllocEditForm.amount,
+          this.divAllocEditModalWallets,
+          ''
+        );
+        if (!res.ok) return;
+        cf.div_allocations = res.allocations;
+      }
+      this.persistAll();
+      this.showDivAllocModal = false;
+      this.showToast(clearToUnassigned ? '출처가 미지정(공통)으로 변경되었습니다.' : '분배금 출처 종목이 저장되었습니다.');
+    },
+
     // 장 시간대에 따른 시초가 / 12시 / 마감가 구분 표시
     updateMarketSlotLabel() {
       this.todayDateStr = getTodayDateStr();
@@ -2916,20 +3817,40 @@ createApp({
     },
 
     // 모달 제어 및 입력 폼 처리
-    openActionModal(tab) {
+    openActionModal(tab, opts) {
       const today = getTodayDateStr();
       this.todayDateStr = today;
       this.actionModalTab = tab || 'TRADE';
       this.tradeForm.editingId = null;
       this.divForm.editingId = null;
       this.tradeForm.trade_date = today;
+      this.tradeForm.divAllocMode = 'SINGLE';
+      this.tradeForm.divSourceAutoFollow = true;
+      this.tradeForm.divSplitAmounts = {};
       this.divForm.record_date = today;
       this.divForm.pay_date = today;
       this.cashForm.flow_date = today;
+      this.cashForm.divAllocMode = 'SINGLE';
+      this.cashForm.divSplitAmounts = {};
       if (this.selectedFund === 'A' || this.selectedFund === 'B') {
         this.tradeForm.allocMode = this.selectedFund;
         this.cashForm.fund_id = this.selectedFund;
       }
+      if (opts && opts.fund_id) {
+        this.cashForm.fund_id = opts.fund_id;
+        this.tradeForm.allocMode = opts.fund_id;
+      }
+      if (opts && opts.flow_type) {
+        this.cashForm.flow_type = opts.flow_type;
+      }
+      const targetFundForCash = this.cashForm.fund_id === 'B' ? 'B' : 'A';
+      const cashWallets = this.getModalDivWallets(targetFundForCash, null, null);
+      this.cashForm.divSourceTicker = (opts && opts.divSourceTicker)
+        ? opts.divSourceTicker
+        : this.pickDefaultDivSourceTicker(cashWallets, '');
+      const targetFundForTrade = this.tradeForm.allocMode === 'B' ? 'B' : 'A';
+      const tradeWallets = this.getModalDivWallets(targetFundForTrade, null, null, this.tradeForm.ticker);
+      this.tradeForm.divSourceTicker = this.pickDefaultDivSourceTicker(tradeWallets, this.tradeForm.ticker);
       this.showActionModal = true;
     },
 
@@ -2953,16 +3874,20 @@ createApp({
         this.tradeForm.name = s.name;
         this.tradeForm.tickerInput = `${s.name} (${s.ticker})`;
         this.tradeForm.price = s.price;
+        if (this.tradeForm.divSourceAutoFollow) {
+          this.tradeForm.divSourceTicker = s.ticker;
+        }
         this.tickerSuggestions = [];
       }
     },
 
-    prefillTradeModal(ticker, tradeType) {
+    prefillTradeModal(ticker, tradeType, divSourceTicker) {
       const p = this.pricesMap[ticker] || PRESET_ETFS.find(x => x.ticker === ticker) || { name: ticker, close_price: 10000 };
+      const targetFund = this.selectedFund === 'B' ? 'B' : 'A';
       this.tradeForm = {
         editingId: null,
         trade_type: tradeType || 'REINVEST',
-        allocMode: this.selectedFund === 'B' ? 'B' : 'A',
+        allocMode: targetFund,
         tickerInput: `${p.name} (${ticker})`,
         ticker: ticker,
         name: p.name,
@@ -2971,8 +3896,13 @@ createApp({
         splitSharesB: 5,
         price: p.close_price,
         fee: 0,
+        loan_name: '증권담보대출',
         trade_date: getTodayDateStr(),
-        allowMixPrincipal: true
+        allowMixPrincipal: true,
+        divAllocMode: 'SINGLE',
+        divSourceTicker: divSourceTicker || ticker,
+        divSourceAutoFollow: !divSourceTicker,
+        divSplitAmounts: {}
       };
       this.actionModalTab = 'TRADE';
       this.showActionModal = true;
@@ -3010,21 +3940,32 @@ createApp({
         };
       }
 
-      const createSingleTx = (fundId, sharesCount, feeShare) => {
-        if (sharesCount <= 0) return null;
-        const totalCost = sharesCount * this.tradeForm.price + feeShare;
-        let mixedPrin = 0;
-
-        if (this.tradeForm.trade_type === 'REINVEST') {
-          const availDiv = this.fundSummaries[fundId].dividendCashBucket;
-          if (totalCost > availDiv) {
-            if (!this.tradeForm.allowMixPrincipal) {
-              this.showToast(`${this.fundNames[fundId]}의 미사용 분배금(${this.formatKRW(availDiv)})이 부족합니다.`);
-              return false;
-            }
-            mixedPrin = Math.max(0, totalCost - Math.max(0, availDiv));
+      const calcDivUsedForFund = (fundId, totalCost) => {
+        if (this.tradeForm.trade_type !== 'REINVEST') return { ok: true, mixedPrin: 0, divUsed: 0 };
+        const excludeId = this.tradeForm.editingId || null;
+        let availDiv = this.fundSummaries[fundId].dividendCashBucket;
+        if (excludeId) {
+          const oldTx = this.transactions.find(t => t.id === excludeId);
+          if (oldTx && oldTx.fund_id === fundId && oldTx.trade_type === 'REINVEST') {
+            availDiv += Math.max(0, oldTx.shares * oldTx.price + (oldTx.fee || 0) - Number(oldTx.principal_mixed_amount || 0));
           }
         }
+        let mixedPrin = 0;
+        if (totalCost > availDiv) {
+          if (!this.tradeForm.allowMixPrincipal) {
+            this.showToast(`${this.fundNames[fundId]}의 미사용 분배금(${this.formatKRW(availDiv)})이 부족합니다.`);
+            return { ok: false, mixedPrin: 0, divUsed: 0 };
+          }
+          mixedPrin = Math.max(0, totalCost - Math.max(0, availDiv));
+        }
+        return { ok: true, mixedPrin, divUsed: Math.max(0, Math.round(totalCost - mixedPrin)) };
+      };
+
+      const createSingleTx = (fundId, sharesCount, feeShare, divAllocs) => {
+        if (sharesCount <= 0) return null;
+        const totalCost = sharesCount * this.tradeForm.price + feeShare;
+        const check = calcDivUsedForFund(fundId, totalCost);
+        if (!check.ok) return false;
 
         return {
           id: Date.now() + Math.floor(Math.random() * 1000),
@@ -3036,7 +3977,8 @@ createApp({
           price: Number(this.tradeForm.price),
           fee: feeShare,
           loan_name: this.tradeForm.trade_type === 'LOAN_BUY' ? (this.tradeForm.loan_name || '대출금') : '',
-          principal_mixed_amount: mixedPrin,
+          principal_mixed_amount: check.mixedPrin,
+          div_allocations: this.tradeForm.trade_type === 'REINVEST' ? (divAllocs || []) : [],
           trade_date: this.tradeForm.trade_date
         };
       };
@@ -3044,7 +3986,18 @@ createApp({
       if (this.tradeForm.editingId) {
         const idx = this.transactions.findIndex(t => t.id === this.tradeForm.editingId);
         if (idx !== -1) {
-          const updated = createSingleTx(this.tradeForm.allocMode === 'B' ? 'B' : 'A', Number(this.tradeForm.shares), Number(this.tradeForm.fee || 0));
+          const fId = this.tradeForm.allocMode === 'B' ? 'B' : 'A';
+          const sharesN = Number(this.tradeForm.shares);
+          const feeN = Number(this.tradeForm.fee || 0);
+          const check = calcDivUsedForFund(fId, sharesN * Number(this.tradeForm.price) + feeN);
+          if (!check.ok) return;
+          let divAllocs = [];
+          if (this.tradeForm.trade_type === 'REINVEST' && check.divUsed > 0) {
+            const allocRes = this.buildDivAllocationsFromForm(this.tradeForm, check.divUsed, this.tradeFormModalWallets, tk);
+            if (!allocRes.ok) return;
+            divAllocs = allocRes.allocations;
+          }
+          const updated = createSingleTx(fId, sharesN, feeN, divAllocs);
           if (updated === false) return;
           updated.id = this.tradeForm.editingId;
           this.transactions.splice(idx, 1, updated);
@@ -3060,13 +4013,36 @@ createApp({
         const totalFee = Number(this.tradeForm.fee || 0);
         const feeA = Math.round(totalFee * (sA / totalS));
         const feeB = totalFee - feeA;
-        const txA = createSingleTx('A', sA, feeA);
-        const txB = createSingleTx('B', sB, feeB);
+        const chkA = calcDivUsedForFund('A', sA * Number(this.tradeForm.price) + feeA);
+        const chkB = calcDivUsedForFund('B', sB * Number(this.tradeForm.price) + feeB);
+        if (!chkA.ok || !chkB.ok) return;
+        let allocA = [];
+        let allocB = [];
+        if (this.tradeForm.trade_type === 'REINVEST' && (chkA.divUsed + chkB.divUsed) > 0) {
+          const sumDiv = chkA.divUsed + chkB.divUsed;
+          const allocRes = this.buildDivAllocationsFromForm(this.tradeForm, sumDiv, this.tradeFormModalWallets, tk);
+          if (!allocRes.ok) return;
+          allocA = this.splitDivAllocationsProportionally(allocRes.allocations, chkA.divUsed, sumDiv);
+          allocB = this.splitDivAllocationsProportionally(allocRes.allocations, chkB.divUsed, sumDiv);
+        }
+        const txA = createSingleTx('A', sA, feeA, allocA);
+        const txB = createSingleTx('B', sB, feeB, allocB);
         if (txA === false || txB === false) return;
         if (txA) this.transactions.push(txA);
         if (txB) this.transactions.push(txB);
       } else {
-        const tx = createSingleTx(this.tradeForm.allocMode, Number(this.tradeForm.shares), Number(this.tradeForm.fee || 0));
+        const fId = this.tradeForm.allocMode;
+        const sharesN = Number(this.tradeForm.shares);
+        const feeN = Number(this.tradeForm.fee || 0);
+        const check = calcDivUsedForFund(fId, sharesN * Number(this.tradeForm.price) + feeN);
+        if (!check.ok) return;
+        let divAllocs = [];
+        if (this.tradeForm.trade_type === 'REINVEST' && check.divUsed > 0) {
+          const allocRes = this.buildDivAllocationsFromForm(this.tradeForm, check.divUsed, this.tradeFormModalWallets, tk);
+          if (!allocRes.ok) return;
+          divAllocs = allocRes.allocations;
+        }
+        const tx = createSingleTx(fId, sharesN, feeN, divAllocs);
         if (tx === false || !tx) return;
         this.transactions.push(tx);
       }
@@ -3077,6 +4053,14 @@ createApp({
     },
 
     editTransaction(tr) {
+      const wallets = this.getModalDivWallets(tr.fund_id === 'B' ? 'B' : 'A', tr.id, null, tr.ticker);
+      const explicit = this.normalizeDivAllocations(tr.div_allocations);
+      const splitAmounts = {};
+      wallets.forEach(w => { splitAmounts[w.ticker] = 0; });
+      explicit.forEach(a => { splitAmounts[a.ticker] = a.amount; });
+      const isSplit = explicit.length > 1;
+      const singleSrc = explicit.length === 1 ? explicit[0].ticker : tr.ticker;
+
       this.tradeForm = {
         editingId: tr.id,
         trade_type: tr.trade_type,
@@ -3089,8 +4073,13 @@ createApp({
         splitSharesB: 0,
         price: tr.price,
         fee: tr.fee || 0,
+        loan_name: tr.loan_name || '증권담보대출',
         trade_date: tr.trade_date,
-        allowMixPrincipal: true
+        allowMixPrincipal: true,
+        divAllocMode: isSplit ? 'SPLIT' : 'SINGLE',
+        divSourceTicker: singleSrc,
+        divSourceAutoFollow: false,
+        divSplitAmounts: splitAmounts
       };
       this.actionModalTab = 'TRADE';
       this.showActionModal = true;
@@ -3271,6 +4260,12 @@ createApp({
         });
       } else {
         const bucket = this.cashForm.flow_type === 'WITHDRAW_DIV' ? 'DIVIDEND' : 'PRINCIPAL';
+        let divAllocs = [];
+        if (this.cashForm.flow_type === 'WITHDRAW_DIV') {
+          const allocRes = this.buildDivAllocationsFromForm(this.cashForm, amt, this.cashFormModalWallets, '');
+          if (!allocRes.ok) return;
+          divAllocs = allocRes.allocations;
+        }
         this.cashFlows.push({
           id: Date.now(),
           fund_id: this.cashForm.fund_id,
@@ -3278,7 +4273,8 @@ createApp({
           bucket,
           amount: amt,
           flow_date: this.cashForm.flow_date,
-          memo: this.cashForm.memo || this.getCashFlowLabel(this.cashForm.flow_type)
+          memo: this.cashForm.memo || this.getCashFlowLabel(this.cashForm.flow_type),
+          div_allocations: divAllocs
         });
       }
 
@@ -3313,7 +4309,7 @@ createApp({
 
     // 원클릭 배당 재매수
     quickReinvest(item, qty) {
-      this.prefillTradeModal(item.ticker, 'REINVEST');
+      this.prefillTradeModal(item.ticker, 'REINVEST', item.ticker);
       this.tradeForm.allocMode = item.fund === 'B' ? 'B' : 'A';
       this.tradeForm.shares = qty;
     },
@@ -3405,25 +4401,37 @@ createApp({
     },
     openPayInterestModal(ln) {
       this.loanModalMode = 'INTEREST';
+      const wallets = this.getModalDivWallets(ln.fund_id === 'B' ? 'B' : 'A', null, null);
       this.interestForm = {
         loan_id: ln.id,
         loan_name: ln.loan_name,
         fund_id: ln.fund_id,
         amount: Math.round(ln.principal_balance * (ln.interest_rate / 100) / 12),
         source: 'DIVIDEND',
-        pay_date: getTodayDateStr()
+        pay_date: getTodayDateStr(),
+        divAllocMode: 'SINGLE',
+        divSourceTicker: this.pickDefaultDivSourceTicker(wallets, ''),
+        divSplitAmounts: {}
       };
       this.showLoanModal = true;
     },
     submitInterestPayment() {
+      const amt = Math.round(Number(this.interestForm.amount || 0));
+      let divAllocs = [];
+      if (this.interestForm.source === 'DIVIDEND') {
+        const allocRes = this.buildDivAllocationsFromForm(this.interestForm, amt, this.interestFormModalWallets, '');
+        if (!allocRes.ok) return;
+        divAllocs = allocRes.allocations;
+      }
       this.cashFlows.push({
         id: Date.now(),
         fund_id: this.interestForm.fund_id,
         flow_type: 'INTEREST_PAY',
         bucket: this.interestForm.source,
-        amount: Number(this.interestForm.amount || 0),
+        amount: amt,
         flow_date: this.interestForm.pay_date,
-        memo: `${this.interestForm.loan_name} 이자 납부 (${this.interestForm.source === 'DIVIDEND' ? '분배금 차감' : this.interestForm.source === 'PRINCIPAL' ? '원금 차감' : '외부자금'})`
+        memo: `${this.interestForm.loan_name} 이자 납부 (${this.interestForm.source === 'DIVIDEND' ? '분배금 차감' : this.interestForm.source === 'PRINCIPAL' ? '원금 차감' : '외부자금'})`,
+        div_allocations: divAllocs
       });
       this.persistAll();
       this.showLoanModal = false;
@@ -3431,20 +4439,30 @@ createApp({
     },
     openRepayLoanModal(ln) {
       this.loanModalMode = 'REPAY';
+      const wallets = this.getModalDivWallets(ln.fund_id === 'B' ? 'B' : 'A', null, null);
       this.repayForm = {
         loan_id: ln.id,
         mode: 'REPAY',
         amount: 1000000,
-        source: 'PRINCIPAL'
+        source: 'PRINCIPAL',
+        divAllocMode: 'SINGLE',
+        divSourceTicker: this.pickDefaultDivSourceTicker(wallets, ''),
+        divSplitAmounts: {}
       };
       this.showLoanModal = true;
     },
     submitLoanBalanceChange() {
       const ln = this.loans.find(l => l.id === this.repayForm.loan_id);
       if (!ln) return;
-      const amt = Number(this.repayForm.amount || 0);
+      const amt = Math.round(Number(this.repayForm.amount || 0));
       const today = getTodayDateStr();
       if (this.repayForm.mode === 'REPAY') {
+        let divAllocs = [];
+        if (this.repayForm.source === 'DIVIDEND') {
+          const allocRes = this.buildDivAllocationsFromForm(this.repayForm, amt, this.repayFormModalWallets, '');
+          if (!allocRes.ok) return;
+          divAllocs = allocRes.allocations;
+        }
         ln.principal_balance = Math.max(0, ln.principal_balance - amt);
         this.cashFlows.push({
           id: Date.now(),
@@ -3453,7 +4471,8 @@ createApp({
           bucket: this.repayForm.source,
           amount: amt,
           flow_date: today,
-          memo: `${ln.loan_name} 원금 일부 상환`
+          memo: `${ln.loan_name} 원금 일부 상환`,
+          div_allocations: divAllocs
         });
       } else {
         ln.principal_balance += amt;
@@ -3572,7 +4591,8 @@ createApp({
         '수수료': t.fee || 0,
         '결제총액': t.shares * t.price + (t.fee || 0),
         '연결대출명': t.loan_name || '',
-        '혼합원금사용액': t.principal_mixed_amount || 0
+        '혼합원금사용액': t.principal_mixed_amount || 0,
+        '분배금출처종목': t.trade_type === 'REINVEST' ? this.formatDivAllocSummary(t, 'REINVEST') : ''
       }));
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(tradeRows), '매매원장');
 
@@ -3600,11 +4620,12 @@ createApp({
         '유형설명': this.getCashFlowLabel(c.flow_type),
         '바구니': c.bucket,
         '금액': c.amount,
+        '분배금출처종목': this.isDividendOutflowCash(c) ? this.formatDivAllocSummary(c, 'CASH') : '',
         '메모': c.memo || ''
       }));
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cashRows), '현금_이자장부');
 
-      // 4) 보유종목 요약 (내원금 vs 대출매수 vs 배당복리 주식 식별)
+      // 4) 보유종목 요약 (내원금 vs 대출매수 vs 배당복리 주식 식별 + 종목별 남은 분배금)
       const holdRows = Object.values(this.fundSummaries.ALL.holdingsMap).map(h => ({
         '종목코드': h.ticker,
         '종목명': h.name,
@@ -3618,6 +4639,9 @@ createApp({
         '현재가': h.currentPrice,
         '평가금액': h.evalAmount,
         '누적실수령분배금': h.cumDividends,
+        '분배금재매수사용액': h.divReinvestUsed || 0,
+        '분배금기타지출액': h.divOtherUsed || 0,
+        '남은분배금(미사용)': h.divRemaining !== undefined ? h.divRemaining : h.cumDividends,
         '배당포함실질총수익(TR)': h.totalReturnKRW
       }));
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(holdRows), '보유종목_대출식별');
@@ -3645,16 +4669,16 @@ createApp({
 
     exportCsvLedger() {
       const rows = [
-        ['구분', '일자', '자금', '종목코드', '종목명/내용', '수량', '단가/세전', '세금/수수료', '최종금액']
+        ['구분', '일자', '자금', '종목코드', '종목명/내용', '수량', '단가/세전', '세금/수수료', '최종금액', '분배금출처']
       ];
       this.transactions.forEach(t => {
-        rows.push(['매매_' + t.trade_type, t.trade_date, t.fund_id, t.ticker, t.name, t.shares, t.price, t.fee || 0, t.shares * t.price]);
+        rows.push(['매매_' + t.trade_type, t.trade_date, t.fund_id, t.ticker, t.name, t.shares, t.price, t.fee || 0, t.shares * t.price, t.trade_type === 'REINVEST' ? this.formatDivAllocSummary(t, 'REINVEST') : '']);
       });
       this.dividends.forEach(d => {
-        rows.push(['분배금_' + d.stage, d.pay_date, d.fund_id, d.ticker, this.getTickerName(d.ticker), d.shares_held, d.dividend_per_share, d.tax_amount || 0, d.total_received]);
+        rows.push(['분배금_' + d.stage, d.pay_date, d.fund_id, d.ticker, this.getTickerName(d.ticker), d.shares_held, d.dividend_per_share, d.tax_amount || 0, d.total_received, '']);
       });
       this.cashFlows.forEach(c => {
-        rows.push(['현금_' + c.flow_type, c.flow_date, c.fund_id, '-', c.memo || '', 1, c.amount, 0, c.amount]);
+        rows.push(['현금_' + c.flow_type, c.flow_date, c.fund_id, '-', c.memo || '', 1, c.amount, 0, c.amount, this.isDividendOutflowCash(c) ? this.formatDivAllocSummary(c, 'CASH') : '']);
       });
       const csvContent = '\uFEFF' + rows.map(r => r.join(',')).join('\n');
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
