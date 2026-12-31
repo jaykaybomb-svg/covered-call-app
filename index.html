@@ -753,18 +753,18 @@
         </div>
 
         <!-- 전체 합계 요약 줄 (상단 미사용 분배금과 항상 100% 일치) -->
-        <div class="pt-2.5 border-t border-gray-200/80 grid grid-cols-3 gap-2 text-center text-[11px]">
-          <div class="bg-[#F2F4F6] rounded-xl py-2 px-1.5">
+        <div class="pt-2.5 border-t border-gray-200/80 grid grid-cols-3 gap-1.5 text-center text-[11px]">
+          <div class="bg-[#F2F4F6] rounded-xl py-2 px-1">
             <div class="text-[10px] text-[#6B7684]">합계 수령액</div>
-            <div class="font-extrabold text-[#191F28] mt-0.5">{{ formatKRW(currentSummary.totalDividendsReceived) }}</div>
+            <div class="font-extrabold text-[#191F28] mt-0.5 whitespace-nowrap">{{ formatKRW(currentSummary.totalDividendsReceived) }}</div>
           </div>
-          <div class="bg-[#F2F4F6] rounded-xl py-2 px-1.5">
-            <div class="text-[10px] text-[#6B7684]">합계 재투자 ({{ formatNumber(currentSummary.reinvestSharesTotal) }}주)</div>
-            <div class="font-extrabold text-[#3182F6] mt-0.5">{{ formatKRW(currentSummary.divUsedForReinvest) }}</div>
+          <div class="bg-[#F2F4F6] rounded-xl py-2 px-1">
+            <div class="text-[10px] text-[#6B7684] whitespace-nowrap">재투자 ({{ formatNumber(currentSummary.reinvestSharesTotal) }}주)</div>
+            <div class="font-extrabold text-[#3182F6] mt-0.5 whitespace-nowrap">{{ formatKRW(currentSummary.divUsedForReinvest) }}</div>
           </div>
-          <div class="rounded-xl py-2 px-1.5" :class="currentSummary.dividendCashBucket < 0 ? 'bg-red-50' : 'bg-emerald-50'">
+          <div class="rounded-xl py-2 px-1" :class="currentSummary.dividendCashBucket < 0 ? 'bg-red-50' : 'bg-emerald-50'">
             <div class="text-[10px]" :class="currentSummary.dividendCashBucket < 0 ? 'text-red-700' : 'text-emerald-700'">합계 남은 현금</div>
-            <div class="font-extrabold mt-0.5" :class="currentSummary.dividendCashBucket < 0 ? 'text-red-600' : 'text-emerald-700'">
+            <div class="font-extrabold mt-0.5 whitespace-nowrap" :class="currentSummary.dividendCashBucket < 0 ? 'text-red-600' : 'text-emerald-700'">
               {{ formatKRW(currentSummary.dividendCashBucket) }}
             </div>
           </div>
@@ -1325,15 +1325,15 @@
       <div v-if="ledgerSubTab === 'DIVIDENDS'" class="space-y-3">
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
-              <button v-for="st in [{k:'ALL', l:'전체'}, {k:'RECEIVED', l:'실입금 완료'}, {k:'CONFIRMED', l:'확정(입금대기)'}, {k:'EXPECTED', l:'예상'}]" :key="st.k"
+            <div class="flex gap-1 overflow-x-auto no-scrollbar min-w-0 flex-1">
+              <button v-for="st in [{k:'ALL', l:'전체'}, {k:'RECEIVED', l:'실입금'}, {k:'CONFIRMED', l:'확정'}, {k:'EXPECTED', l:'예상'}]" :key="st.k"
                 @click="divFilter = st.k"
-                class="px-2.5 py-1.5 rounded-xl text-xs font-bold transition shrink-0"
+                class="px-2.5 py-1.5 rounded-xl text-xs font-bold transition shrink-0 whitespace-nowrap"
                 :class="divFilter === st.k ? 'bg-gray-900 text-white' : 'bg-white text-[#6B7684]'">
                 {{ st.l }}
               </button>
             </div>
-            <button @click="openActionModal('DIVIDEND')" class="text-xs font-bold text-[#3182F6] shrink-0">+ 분배금 등록</button>
+            <button @click="openActionModal('DIVIDEND')" class="text-xs font-bold text-[#3182F6] shrink-0 whitespace-nowrap pl-1">+ 분배금 등록</button>
           </div>
           <div class="flex gap-1.5">
             <button v-for="pf in [{k:'ALL', l:'전체 포지션'}, {k:'REGULAR', l:'일반 보유분만'}, {k:'LOAN', l:'대출 별도분만'}]" :key="pf.k"
@@ -1372,11 +1372,11 @@
               </div>
             </div>
 
-            <div class="text-right">
-              <div class="text-sm font-extrabold text-emerald-600">
+            <div class="text-right shrink-0 ml-2">
+              <div class="text-sm font-extrabold text-emerald-600 whitespace-nowrap">
                 +{{ formatKRW(dv.total_received) }}
               </div>
-              <div class="text-[10px] text-[#8B95A1]">
+              <div class="text-[10px] text-[#8B95A1] whitespace-nowrap">
                 세전 {{ formatKRW(dv.gross_amount || (dv.shares_held * dv.dividend_per_share)) }} · 세금 {{ formatKRW(dv.tax_amount || 0) }}
               </div>
             </div>
@@ -1776,7 +1776,7 @@
           <div class="text-xs font-extrabold text-[#191F28]">엑셀(.xlsx) 백업 및 DB 연결 설정</div>
           <div class="text-[11px] text-[#8B95A1]">엑셀 가져오기·내보내기 및 Supabase 연동 관리</div>
         </div>
-        <button @click="devTab = 'BACKUP'; openDevModal()" class="px-3 py-2 rounded-xl bg-[#F2F4F6] text-[#4E5968] text-xs font-bold">
+        <button @click="devTab = 'BACKUP'; openDevModal()" class="px-3 py-2 rounded-xl bg-[#F2F4F6] text-[#4E5968] text-xs font-bold shrink-0 whitespace-nowrap">
           <i class="fa-solid fa-gear mr-1"></i>백업·설정
         </button>
       </div>
